@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>New post - VibeCheck</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/interactions.css">
+</head>
+<body class="page-compose">
+    <header class="site-nav wrap">
+        <a href="./" class="wordmark">VibeCheck</a>
+        <nav>
+            <a href="./">Feed</a>
+            <a href="profile.html" data-auth="in">Profile</a>
+            <button type="button" class="nav-button" data-signout data-auth="in">Sign out</button>
+        </nav>
+    </header>
+
+    <main class="hero wrap">
+        <!-- Posting needs an account, so say so rather than letting someone
+             do the whole flow and fail at the last step. -->
+        <section data-auth="out" hidden>
+            <h1>Sign in to post</h1>
+            <p class="lead">You need an account to add a post to the feed.</p>
+            <p><a href="./" class="upload-button">Go to sign in</a></p>
+        </section>
+
+        <section data-auth="in" hidden>
+            <h1>New post</h1>
+            <p class="lead">Pick a photo. VibeCheck reads its mood and finds a song to go with it.</p>
+
+            <form class="upload" aria-label="Choose a photo">
+                <label for="photo" class="upload-button">Choose a photo</label>
+                <input type="file" id="photo" name="photo" accept="image/*">
+                <p class="upload-hint"><small>or drop one anywhere on this page</small></p>
+            </form>
+        </section>
+    </main>
+
+    <footer class="site-end wrap">
+        <p><small>A photo, a mood, a song.</small></p>
+    </footer>
+
+    <script type="module" src="js/compose.js"></script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 /*
- * upload.js
+ * compose.js
  *
- * Handles photo selection on index.html through four input surfaces:
+ * Handles photo selection on compose.html through four input surfaces:
  * file input change, drag and drop, clipboard paste, and keyboard activation
  * of the file picker (via the native label + input relationship).
  *
@@ -12,6 +12,17 @@
 
 import { loadModel, onModelProgress, isModelReady } from './model.js';
 import { recommend, loadSongs, PAGE_SIZE } from './recommend.js';
+import { initSessionUi } from './session-ui.js';
+import { isSignedIn } from './api.js';
+
+initSessionUi();
+
+// Nothing below is worth doing for a signed out visitor: they cannot post,
+// and the model is a ~100 MB download. The page shows them a sign in
+// prompt instead, handled by the data-auth attributes in the HTML.
+if (!isSignedIn()) {
+    console.info('[vibecheck] signed out, skipping model preload');
+}
 
 // Seven moods matching the --mood-* CSS tokens, each with several prompts.
 // SigLIP is trained on web alt-text, so it scores literal descriptions of
@@ -53,25 +64,27 @@ const PROMPT_TO_MOOD = new Map(
 // Preload the model on page open so the download runs while the user is
 // still reading the hero. The call is idempotent; the Analyze click later
 // awaits this same promise.
-const topLoader = createTopLoader();
-onModelProgress((event) => {
-    if (!event) return;
-    if (event.status === 'progress' && typeof event.progress === 'number') {
-        topLoader.update(`Preparing the mood model... ${Math.round(event.progress)}%`, event.progress);
-    } else if (event.status === 'ready' || event.status === 'done') {
-        topLoader.done();
-    }
-});
-loadModel().catch((err) => {
-    console.warn('[vibecheck] model preload failed:', err);
-    topLoader.fail();
-});
+const topLoader = isSignedIn() ? createTopLoader() : null;
+if (topLoader) {
+    onModelProgress((event) => {
+        if (!event) return;
+        if (event.status === 'progress' && typeof event.progress === 'number') {
+            topLoader.update(`Preparing the mood model... ${Math.round(event.progress)}%`, event.progress);
+        } else if (event.status === 'ready' || event.status === 'done') {
+            topLoader.done();
+        }
+    });
+    loadModel().catch((err) => {
+        console.warn('[vibecheck] model preload failed:', err);
+        topLoader.fail();
+    });
 
-// The song list is small next to the model, so fetch it up front too and let
-// the analysis step find it already cached.
-loadSongs().catch((err) => {
-    console.warn('[vibecheck] song list preload failed:', err);
-});
+    // The song list is small next to the model, so fetch it up front too and
+    // let the analysis step find it already cached.
+    loadSongs().catch((err) => {
+        console.warn('[vibecheck] song list preload failed:', err);
+    });
+}
 
 function createTopLoader() {
     const wrap = document.createElement('div');
@@ -183,6 +196,9 @@ function resetToUpload() {
 
 function handleFile(file) {
     if (!file) return;
+    // Drag-drop and paste listen on window, so they fire even on the signed
+    // out view where there is nowhere to put a preview.
+    if (!isSignedIn()) return;
     if (!isImage(file)) {
         showError('That file is not an image. Try a JPG, PNG, or HEIC.');
         return;

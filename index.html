@@ -14,26 +14,70 @@
     <header class="site-nav wrap">
         <a href="./" class="wordmark">VibeCheck</a>
         <nav>
-            <a href="diary.html">Diary</a>
+            <a href="compose.html" data-auth="in">New post</a>
+            <a href="profile.html" data-auth="in">Profile</a>
             <a href="about.html">About</a>
+            <button type="button" class="nav-button" data-signout data-auth="in">Sign out</button>
         </nav>
     </header>
 
-    <main class="hero wrap">
-        <h1>What does your photo sound like?</h1>
-        <p class="lead">Upload a photo. VibeCheck reads its mood and finds songs that match.</p>
+    <main>
+        <!-- Signed out: the pitch, then the forms. -->
+        <section class="hero wrap" data-auth="out">
+            <h1>What does your photo sound like?</h1>
+            <p class="lead">Post a photo. VibeCheck reads its mood and attaches a song that matches.</p>
 
-        <form class="upload" aria-label="Upload a photo">
-            <label for="photo" class="upload-button">Choose a photo</label>
-            <input type="file" id="photo" name="photo" accept="image/*">
-            <p class="upload-hint"><small>or drop one anywhere on this page</small></p>
-        </form>
+            <div class="auth">
+                <div class="auth-tabs" role="tablist">
+                    <button type="button" class="auth-tab is-active" role="tab" data-tab="signin">Sign in</button>
+                    <button type="button" class="auth-tab" role="tab" data-tab="signup">Create account</button>
+                </div>
+
+                <form class="auth-form" data-form="signin" novalidate>
+                    <label for="signin-email">Email</label>
+                    <input type="email" id="signin-email" name="email" autocomplete="email" required>
+
+                    <label for="signin-password">Password</label>
+                    <input type="password" id="signin-password" name="password" autocomplete="current-password" required>
+
+                    <button type="submit" class="upload-button">Sign in</button>
+                    <p class="form-message" data-message hidden></p>
+                </form>
+
+                <form class="auth-form" data-form="signup" hidden novalidate>
+                    <label for="signup-name">Display name</label>
+                    <input type="text" id="signup-name" name="display_name" autocomplete="nickname" maxlength="40" required>
+
+                    <label for="signup-email">Email</label>
+                    <input type="email" id="signup-email" name="email" autocomplete="email" required>
+
+                    <label for="signup-password">Password</label>
+                    <input type="password" id="signup-password" name="password" autocomplete="new-password" minlength="6" required>
+                    <p class="field-hint"><small>At least 6 characters.</small></p>
+
+                    <button type="submit" class="upload-button">Create account</button>
+                    <p class="form-message" data-message hidden></p>
+                </form>
+            </div>
+        </section>
+
+        <!-- Signed in: the feed. -->
+        <section class="feed wrap" data-auth="in" hidden>
+            <div class="feed-head">
+                <h1>Feed</h1>
+                <a href="compose.html" class="upload-button">New post</a>
+            </div>
+
+            <p class="feed-state" data-feed-state>Loading posts...</p>
+            <ol class="feed-list" data-feed-list></ol>
+            <button type="button" class="songs-more" data-feed-more hidden>Load more</button>
+        </section>
     </main>
 
     <footer class="site-end wrap">
-        <p><small>Photos never leave your device.</small></p>
+        <p><small>A photo, a mood, a song.</small></p>
     </footer>
 
-    <script type="module" src="js/upload.js"></script>
+    <script type="module" src="js/home.js"></script>
 </body>
 </html>
