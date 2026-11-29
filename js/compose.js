@@ -13,7 +13,7 @@
 import { loadModel, onModelProgress, isModelReady } from './model.js';
 import { recommend, loadSongs, PAGE_SIZE } from './recommend.js';
 import { initSessionUi } from './session-ui.js';
-import { isSignedIn } from './api.js';
+import { isSignedIn, uploadPhoto, createPost, isConfigured } from './api.js';
 
 initSessionUi();
 
@@ -123,6 +123,12 @@ let currentFile = null;
 let currentPreviewUrl = null;
 let dragDepth = 0;
 
+// The post being composed: which mood was detected and which song the user
+// settled on. Both are needed before the post form will submit.
+let chosenMood = null;
+let chosenMoodScore = null;
+let chosenSong = null;
+
 function isImage(file) {
     return file && typeof file.type === 'string' && file.type.startsWith('image/');
 }
@@ -191,6 +197,9 @@ function resetToUpload() {
         currentPreviewUrl = null;
     }
     currentFile = null;
+    chosenMood = null;
+    chosenMoodScore = null;
+    chosenSong = null;
     fileInput.value = '';
 }
 
@@ -206,6 +215,10 @@ function handleFile(file) {
     if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
     currentFile = file;
     currentPreviewUrl = URL.createObjectURL(file);
+    // A new photo means the previous mood and song no longer apply.
+    chosenMood = null;
+    chosenMoodScore = null;
+    chosenSong = null;
     renderPreview(file, currentPreviewUrl);
 }
 
@@ -288,6 +301,8 @@ async function onRunAnalysisClick(event) {
 
         console.log('[vibecheck] mood scores:', scored);
         renderMoodResults(scored);
+        chosenMood = scored[0].score >= CONFIDENCE_FLOOR ? scored[0].mood : null;
+        chosenMoodScore = scored[0].score;
 
         // Recommending from scores this low would be picking songs off noise,
         // which is the whole bug this floor exists to stop.
@@ -423,10 +438,13 @@ function renderSongs(queue) {
         if (firstNew) firstNew.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
 
-    showMore();
-
+    // Mount before filling: showMore can trigger the post form, which also
+    // appends to the preview, so the songs must already be in place or the
+    // form lands above them.
     section.append(heading, list, more);
     preview.appendChild(section);
+
+    showMore();
 }
 
 function appendCards(list, picks, topMood, explained) {
@@ -488,9 +506,163 @@ function appendCards(list, picks, topMood, explained) {
             links.appendChild(link);
         }
 
-        card.append(cover, info, links);
+        const choose = document.createElement('button');
+        choose.type = 'button';
+        choose.className = 'song-choose';
+        choose.textContent = 'Use this';
+        choose.addEventListener('click', () => selectSong(song, mood, card));
+
+        card.append(cover, info, links, choose);
         list.appendChild(card);
+
+        // Auto-select the first song so the common case is one click: the
+        // top match is usually what people want anyway.
+        if (!chosenSong) selectSong(song, mood, card);
     });
+}
+
+function selectSong(song, mood, card) {
+    chosenSong = song;
+    chosenMood = mood;
+
+    // Scope to the list, not the document: on the first render the cards
+    // are built before the section is attached, so a document query finds
+    // nothing and the chosen card never gets marked.
+    const scope = card.closest('.song-list') || document;
+    for (const other of scope.querySelectorAll('.song-card')) {
+        const isChosen = other === card;
+        other.classList.toggle('is-chosen', isChosen);
+        const button = other.querySelector('.song-choose');
+        if (button) button.textContent = isChosen ? 'Chosen' : 'Use this';
+    }
+    renderPostForm();
+}
+
+/*
+ * The caption + Post step. Appears once a song is chosen and stays put
+ * while the user swaps songs, so switching song does not wipe a caption
+ * they already typed.
+ */
+function renderPostForm() {
+    const preview = hero.querySelector('.preview');
+    if (!preview) return;
+
+    let form = preview.querySelector('.post-form');
+    if (form) {
+        updatePostSummary(form);
+        return;
+    }
+
+    form = document.createElement('form');
+    form.className = 'post-form';
+
+    const heading = document.createElement('h3');
+    heading.className = 'songs-heading';
+    heading.textContent = 'Add a caption';
+
+    const label = document.createElement('label');
+    label.className = 'visually-hidden';
+    label.setAttribute('for', 'caption');
+    label.textContent = 'Caption';
+
+    const caption = document.createElement('textarea');
+    caption.id = 'caption';
+    caption.name = 'caption';
+    caption.className = 'post-caption-input';
+    caption.rows = 3;
+    caption.maxLength = 280;
+    caption.placeholder = 'Say something about this photo (optional)';
+
+    const count = document.createElement('p');
+    count.className = 'caption-count caption';
+    const updateCount = () => {
+        count.textContent = `${caption.value.length} / ${caption.maxLength}`;
+    };
+    caption.addEventListener('input', updateCount);
+    updateCount();
+
+    const summary = document.createElement('p');
+    summary.className = 'post-summary caption';
+
+    const submit = document.createElement('button');
+    submit.type = 'submit';
+    submit.className = 'upload-button';
+    submit.textContent = 'Post';
+
+    const status = document.createElement('p');
+    status.className = 'form-message';
+    status.hidden = true;
+
+    form.append(heading, label, caption, count, summary, submit, status);
+    form.addEventListener('submit', (event) => onPostSubmit(event, { caption, submit, status }));
+
+    preview.appendChild(form);
+    updatePostSummary(form);
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function updatePostSummary(form) {
+    const summary = form.querySelector('.post-summary');
+    if (!summary) return;
+    if (chosenSong && chosenMood) {
+        summary.textContent = `Posting as ${formatMood(chosenMood)}, with ${chosenSong.title} by ${chosenSong.artist}.`;
+    } else {
+        summary.textContent = 'Pick a song to post.';
+    }
+}
+
+async function onPostSubmit(event, { caption, submit, status }) {
+    event.preventDefault();
+
+    const fail = (text) => {
+        status.textContent = text;
+        status.hidden = false;
+        status.classList.add('is-error');
+        status.classList.remove('is-ok');
+    };
+
+    if (!isConfigured()) return fail('The backend is not connected yet.');
+    if (!isSignedIn()) return fail('Your session ended. Sign in again to post.');
+    if (!currentFile) return fail('Choose a photo first.');
+    if (!chosenSong || !chosenMood) return fail('Pick a song first.');
+
+    submit.disabled = true;
+    status.hidden = true;
+
+    try {
+        // Two steps that can each fail: the photo goes to storage first,
+        // then the row. Doing it in this order means a failed insert leaves
+        // an unused file rather than a post pointing at nothing.
+        submit.textContent = 'Uploading photo';
+        const photoUrl = await uploadPhoto(currentFile);
+
+        submit.textContent = 'Posting';
+        await createPost({
+            photoUrl,
+            caption: caption.value.trim(),
+            mood: chosenMood,
+            moodScore: chosenMoodScore,
+            // Store the song on the post rather than only its id, so the
+            // feed renders without a second lookup and a post keeps the
+            // song it was made with even if songs.json changes later.
+            song: {
+                title: chosenSong.title,
+                artist: chosenSong.artist,
+                year: chosenSong.year || null,
+                cover: chosenSong.cover || null,
+                spotify: chosenSong.spotify || null,
+                youtube: chosenSong.youtube || null,
+            },
+        });
+
+        // Straight to the feed, where the new post is the top item.
+        window.location.href = './';
+    } catch (err) {
+        console.error('[vibecheck] post failed:', err);
+        fail(err.message || 'Could not post. Please try again.');
+        submit.disabled = false;
+        submit.textContent = 'Post';
+    }
 }
 
 function formatMood(key) {

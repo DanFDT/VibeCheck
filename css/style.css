@@ -1020,3 +1020,87 @@ body.is-dropping::before {
     .post-song { grid-template-columns: auto 1fr; }
     .post-song .song-links { grid-column: 1 / -1; }
 }
+
+/* ---- compose: choosing a song and writing the post ---- */
+
+.song-card.is-chosen {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.song-choose {
+    grid-column: 1 / -1;
+    justify-self: start;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-size: var(--step-small);
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
+}
+.song-choose:hover { color: var(--ink); }
+.song-card.is-chosen .song-choose {
+    color: var(--accent);
+    text-decoration: none;
+    cursor: default;
+}
+
+.post-form {
+    margin-top: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 34rem;
+}
+
+.post-caption-input {
+    background: var(--surface);
+    border: 0;
+    color: var(--ink);
+    font: inherit;
+    padding: 0.7rem 0.8rem;
+    resize: vertical;
+    min-height: 4.5rem;
+}
+.post-caption-input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.caption-count {
+    margin: 0;
+    align-self: flex-end;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.post-summary {
+    margin: 0.25rem 0 0.5rem;
+    color: var(--muted);
+}
+
+.post-form .upload-button {
+    align-self: flex-start;
+    border: 0;
+    cursor: pointer;
+}
+.post-form .upload-button:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
