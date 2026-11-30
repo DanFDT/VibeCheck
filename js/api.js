@@ -161,7 +161,7 @@ async function authedFetch(path, options = {}, retry = true) {
 /* auth                                                                */
 /* ------------------------------------------------------------------ */
 
-export async function signUp(email, password, displayName) {
+export async function signUp(email, password, displayName, username = '') {
     const response = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
         method: 'POST',
         headers: { ...baseHeaders(), 'Content-Type': 'application/json' },
@@ -169,7 +169,7 @@ export async function signUp(email, password, displayName) {
             email,
             password,
             // Picked up by the handle_new_user trigger to fill in profiles.
-            data: { display_name: displayName },
+            data: { display_name: displayName, username },
         }),
     });
     if (!response.ok) throw await readError(response);
@@ -243,39 +243,93 @@ export async function signOut() {
 /* posts                                                               */
 /* ------------------------------------------------------------------ */
 
-// Pull the author's display name along with each post in one request,
-// rather than one extra request per post.
-const POST_FIELDS = 'id,user_id,photos,caption,mood,mood_score,song,created_at,profiles!user_id(display_name)';
+/*
+ * Profile pictures (avatar_url) and usernames (username, bio) are columns
+ * added after the rest of the schema. Until their SQL has been run, asking
+ * for them fails the whole request, so the first such failure switches
+ * them off for the session and the request is sent again without them.
+ * Everything still works, with initials and no @usernames.
+ */
+let avatarColumn = true;
 
-function postsUrl(params) {
-    const query = new URLSearchParams({ select: POST_FIELDS, ...params });
+function isMissingAvatarColumn(err) {
+    return err instanceof ApiError && /avatar_url|username|bio/.test(err.message || '');
+}
+
+async function withAvatarFallback(run) {
+    // Remember what this request asked for: several can be in flight at
+    // once, and the first to fail switches the flag for all the others.
+    const asked = avatarColumn;
+    try {
+        return await run(asked);
+    } catch (err) {
+        if (!asked || !isMissingAvatarColumn(err)) throw err;
+        if (avatarColumn) {
+            console.warn('[vibecheck] newer profile columns are missing; run the latest SQL to enable them');
+            avatarColumn = false;
+        }
+        return run(false);
+    }
+}
+
+// Pull the author's name (and picture) along with each post in one
+// request, rather than one extra request per post.
+function postFields(withAvatar) {
+    // "!user_id" names the link to follow. Posts reach profiles two ways:
+    // their author (posts.user_id), and through likes, which points at both
+    // tables. Without the hint PostgREST cannot tell which one is meant and
+    // refuses the whole request.
+    const author = withAvatar
+        ? 'profiles!user_id(display_name,avatar_url,username)'
+        : 'profiles!user_id(display_name)';
+    return `id,user_id,photos,caption,mood,mood_score,song,created_at,${author}`;
+}
+
+function postsUrl(params, withAvatar) {
+    const query = new URLSearchParams({ select: postFields(withAvatar), ...params });
     return `/rest/v1/posts?${query.toString()}`;
 }
 
 /*
  * Reading the feed does not need a session: the select policy allows
  * everyone, so a signed out visitor still sees posts.
+ *
+ * `before` and `after` bound created_at: before is exclusive (keyset paging
+ * and the end of a calendar month), after is inclusive (the start of the
+ * feed's 24 hours, or of a month). A URL cannot repeat created_at=, so
+ * when both are set they go into one and=(...) filter.
  */
-export async function listPosts({ limit = 10, before = null, userId = null } = {}) {
+export async function listPosts({ limit = 10, before = null, after = null, userId = null, userIds = null } = {}) {
     const params = { order: 'created_at.desc', limit: String(limit) };
-    if (before) params.created_at = `lt.${before}`;
+    if (before && after) {
+        params.and = `(created_at.gte.${after},created_at.lt.${before})`;
+    } else if (before) {
+        params.created_at = `lt.${before}`;
+    } else if (after) {
+        params.created_at = `gte.${after}`;
+    }
     if (userId) params.user_id = `eq.${userId}`;
+    // The Following tab: posts by any of these people.
+    else if (userIds) params.user_id = `in.(${userIds.join(',')})`;
 
-    const response = await fetch(SUPABASE_URL + postsUrl(params), {
-        headers: baseHeaders(),
+    return withAvatarFallback(async (withAvatar) => {
+        const response = await fetch(SUPABASE_URL + postsUrl(params, withAvatar), {
+            headers: baseHeaders(),
+        });
+        if (!response.ok) throw await readError(response);
+        return response.json();
     });
-    if (!response.ok) throw await readError(response);
-    return response.json();
 }
 
 export async function getPost(id) {
-    const query = new URLSearchParams({ select: POST_FIELDS, id: `eq.${id}` });
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/posts?${query}`, {
-        headers: baseHeaders(),
+    return withAvatarFallback(async (withAvatar) => {
+        const response = await fetch(SUPABASE_URL + postsUrl({ id: `eq.${id}` }, withAvatar), {
+            headers: baseHeaders(),
+        });
+        if (!response.ok) throw await readError(response);
+        const rows = await response.json();
+        return rows[0] || null;
     });
-    if (!response.ok) throw await readError(response);
-    const rows = await response.json();
-    return rows[0] || null;
 }
 
 export async function createPost({ photos, caption, mood, moodScore, song }) {
@@ -314,18 +368,249 @@ export async function deletePost(id) {
     return true;
 }
 
-export async function getProfile(userId) {
-    const query = new URLSearchParams({
-        select: 'id,display_name,created_at',
-        id: `eq.${userId}`,
+/*
+ * How many posts a user has, without downloading them. A HEAD request with
+ * "count=exact" makes PostgREST answer with only a header,
+ * Content-Range: 0-9/42, and the total is the number after the slash.
+ */
+export async function countPosts(userId) {
+    const query = new URLSearchParams({ select: 'id', user_id: `eq.${userId}` });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/posts?${query}`, {
+        method: 'HEAD',
+        headers: { ...baseHeaders(), Prefer: 'count=exact' },
     });
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles?${query}`, {
-        headers: baseHeaders(),
+    if (!response.ok) throw new ApiError('Could not count posts.', response.status, null);
+    const range = response.headers.get('Content-Range') || '';
+    const total = Number(range.split('/')[1]);
+    return Number.isFinite(total) ? total : null;
+}
+
+/*
+ * How many posts are newer than a moment. HEAD with count=exact asks for
+ * the count only, no rows, so checking every minute costs next to nothing.
+ */
+export async function countPostsSince(iso) {
+    const query = new URLSearchParams({ select: 'id', created_at: `gt.${iso}` });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/posts?${query}`, {
+        method: 'HEAD',
+        headers: { ...baseHeaders(), Prefer: 'count=exact' },
+    });
+    if (!response.ok) throw new ApiError('Could not check for new posts.', response.status, null);
+    const range = response.headers.get('Content-Range') || '';
+    const total = Number(range.split('/')[1]);
+    return Number.isFinite(total) ? total : 0;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* likes                                                               */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Every like on these posts, as { post_id, user_id } rows. One request
+ * for a whole screen of posts; likes.js counts them.
+ *
+ * Throws an ApiError with status 404 while the likes table does not exist
+ * yet (its SQL not run), which likes.js takes as "likes are off".
+ */
+export async function listLikes(postIds) {
+    if (postIds.length === 0) return [];
+    const query = new URLSearchParams({
+        select: 'post_id,user_id',
+        post_id: `in.(${postIds.join(',')})`,
+        limit: '5000',
+    });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/likes?${query}`, { headers: baseHeaders() });
+    if (!response.ok) throw await readError(response);
+    return response.json();
+}
+
+export async function addLike(postId) {
+    const response = await authedFetch('/rest/v1/likes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({ post_id: postId }),
+    });
+    // 409 means this like is already there, which is the state we wanted.
+    if (!response.ok && response.status !== 409) throw await readError(response);
+    return true;
+}
+
+export async function removeLike(postId) {
+    const user = getUser();
+    if (!user) throw new ApiError('You need to be signed in.', 401, null);
+    const query = new URLSearchParams({ post_id: `eq.${postId}`, user_id: `eq.${user.id}` });
+    const response = await authedFetch(`/rest/v1/likes?${query}`, {
+        method: 'DELETE',
+        headers: { Prefer: 'return=minimal' },
+    });
+    if (!response.ok) throw await readError(response);
+    return true;
+}
+
+const PROFILE_FIELDS = 'id,display_name,username,bio,created_at,avatar_url';
+
+export async function getProfile(userId) {
+    return withAvatarFallback(async (withAvatar) => {
+        const query = new URLSearchParams({
+            select: withAvatar ? PROFILE_FIELDS : 'id,display_name,created_at',
+            id: `eq.${userId}`,
+        });
+        const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles?${query}`, {
+            headers: baseHeaders(),
+        });
+        if (!response.ok) throw await readError(response);
+        const rows = await response.json();
+        return rows[0] || null;
+    });
+}
+
+/*
+ * Set your own profile picture: upload it into your own storage folder
+ * (the bucket policy only allows that folder), then point profiles at it.
+ * Row Level Security only lets you update your own profile row.
+ */
+export async function setAvatar(file) {
+    const user = getUser();
+    if (!user) throw new ApiError('You need to be signed in.', 401, null);
+
+    // Known to be missing already: stop before uploading a file that
+    // nothing could point at.
+    if (!avatarColumn) {
+        throw new ApiError('Profile pictures are not switched on yet: the avatar SQL has not been run.', 400, null);
+    }
+
+    const url = await uploadPhoto(file);
+    const response = await authedFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({ avatar_url: url }),
+    });
+    if (!response.ok) {
+        const err = await readError(response);
+        if (/avatar_url/.test(err.message || '')) {
+            throw new ApiError('Profile pictures are not switched on yet: the avatar SQL has not been run.', 400, null);
+        }
+        throw err;
+    }
+    const rows = await response.json();
+    if (!rows[0]) throw new ApiError('Could not save the profile picture.', 403, null);
+
+    window.dispatchEvent(new CustomEvent(AVATAR_EVENT, { detail: { userId: user.id, url } }));
+    return url;
+}
+
+/* The profile with this @username, or null. */
+export async function getProfileByUsername(username) {
+    const query = new URLSearchParams({ select: PROFILE_FIELDS, username: `eq.${String(username).toLowerCase()}` });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles?${query}`, { headers: baseHeaders() });
+    if (!response.ok) throw await readError(response);
+    const rows = await response.json();
+    return rows[0] || null;
+}
+
+/* A username is 3 to 20 lowercase letters, digits or underscores. */
+export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
+
+export async function isUsernameFree(username) {
+    return (await getProfileByUsername(username)) === null;
+}
+
+/*
+ * People whose @username or display name contains the text. PostgREST's
+ * or=(...) puts both conditions in one request; ilike ignores case, and
+ * * is its wildcard. Anything that is not a letter, digit, space or
+ * underscore is dropped first, because commas, brackets and dots mean
+ * something inside the or=(...) filter.
+ */
+export async function searchProfiles(text, { limit = 20, signal } = {}) {
+    const clean = String(text || '').replace(/^@/, '').replace(/[^\p{L}\p{N}_ ]+/gu, '').trim();
+    if (!clean) return [];
+    const like = `*${clean}*`;
+    const query = new URLSearchParams({
+        select: 'id,display_name,username,avatar_url',
+        or: `(username.ilike.${like},display_name.ilike.${like})`,
+        order: 'username.asc',
+        limit: String(limit),
+    });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles?${query}`, { headers: baseHeaders(), signal });
+    if (!response.ok) throw await readError(response);
+    return response.json();
+}
+
+/* Change your own name, @username or bio. Only the fields given are sent. */
+export async function updateProfile(fields) {
+    const user = getUser();
+    if (!user) throw new ApiError('You need to be signed in.', 401, null);
+    const response = await authedFetch(`/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify(fields),
     });
     if (!response.ok) throw await readError(response);
     const rows = await response.json();
     return rows[0] || null;
 }
+
+
+/* ------------------------------------------------------------------ */
+/* follows                                                             */
+/* ------------------------------------------------------------------ */
+
+/* The ids of everyone this person follows. */
+export async function listFollowing(userId) {
+    const query = new URLSearchParams({ select: 'followee_id', follower_id: `eq.${userId}`, limit: '5000' });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/follows?${query}`, { headers: baseHeaders() });
+    if (!response.ok) throw await readError(response);
+    const rows = await response.json();
+    return rows.map((row) => row.followee_id);
+}
+
+async function countRows(table, params) {
+    const query = new URLSearchParams({ select: '*', ...params });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
+        method: 'HEAD',
+        headers: { ...baseHeaders(), Prefer: 'count=exact' },
+    });
+    if (!response.ok) throw new ApiError(`Could not count ${table}.`, response.status, null);
+    const total = Number((response.headers.get('Content-Range') || '').split('/')[1]);
+    return Number.isFinite(total) ? total : 0;
+}
+
+/* Followers and following for one person, as two HEAD counts at once. */
+export async function countFollows(userId) {
+    const [followers, following] = await Promise.all([
+        countRows('follows', { followee_id: `eq.${userId}` }),
+        countRows('follows', { follower_id: `eq.${userId}` }),
+    ]);
+    return { followers, following };
+}
+
+export async function follow(userId) {
+    const response = await authedFetch('/rest/v1/follows', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+        body: JSON.stringify({ followee_id: userId }),
+    });
+    // 409: already following, which is what we wanted.
+    if (!response.ok && response.status !== 409) throw await readError(response);
+    return true;
+}
+
+export async function unfollow(userId) {
+    const user = getUser();
+    if (!user) throw new ApiError('You need to be signed in.', 401, null);
+    const query = new URLSearchParams({ follower_id: `eq.${user.id}`, followee_id: `eq.${userId}` });
+    const response = await authedFetch(`/rest/v1/follows?${query}`, {
+        method: 'DELETE',
+        headers: { Prefer: 'return=minimal' },
+    });
+    if (!response.ok) throw await readError(response);
+    return true;
+}
+
+/* Fired after setAvatar, so every avatar of yours on the page can update. */
+export const AVATAR_EVENT = 'vibecheck:avatar';
 
 
 /* ------------------------------------------------------------------ */

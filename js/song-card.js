@@ -228,9 +228,14 @@ export function renderSongCard(song, mood, { card = null } = {}) {
             progress.setAttribute('aria-valuetext', `${formatTime(position)} of ${formatTime(duration)}`);
         };
     }
+    // Called every frame while playing, to move the progress line. The
+    // button only changes when the state does, so it is left alone the
+    // rest of the time.
+    let shownState = null;
     box.setPlayState = (state, detail) => {
         if (detail && box.setProgress) box.setProgress(detail.position || 0, detail.duration || 0);
-        if (!play) return;
+        if (!play || state === shownState) return;
+        shownState = state;
         box.classList.toggle('is-loading', state === 'loading');
         if (state === 'playing') {
             setIcon(play, 'pause', 15);

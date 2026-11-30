@@ -177,3 +177,202 @@ alter table public.posts
     check (jsonb_array_length(photos) between 1 and 10);
 
 notify pgrst, 'reload schema';
+
+
+-- ---------------------------------------------------------------------
+-- Any number of posts a day.
+--
+-- An earlier version allowed one post per person per day, enforced by a
+-- trigger. Posting is open again, and a day on the profile calendar holds
+-- every post from that day. These two lines remove the old rule from a
+-- database that already has it, and do nothing on one that never did.
+-- ---------------------------------------------------------------------
+drop trigger if exists posts_one_per_day on public.posts;
+drop function if exists public.one_post_per_day();
+
+-- The profile calendar asks for one user's posts between two dates; the
+-- (user_id, created_at desc) index above already covers that range.
+
+
+-- ---------------------------------------------------------------------
+-- Profile pictures.
+--
+-- The picture itself goes in the photos bucket, inside the user's own
+-- folder, which the storage policies above already allow. This column
+-- only remembers where it is. The update policy on profiles already
+-- limits a user to their own row.
+-- ---------------------------------------------------------------------
+alter table public.profiles
+    add column if not exists avatar_url text;
+
+notify pgrst, 'reload schema';
+
+
+-- ---------------------------------------------------------------------
+-- Likes.
+--
+-- One row per person per liked post. The primary key is the pair, so a
+-- second like of the same post is refused by the database itself, and
+-- unliking is deleting that one row. Counts are not stored anywhere: the
+-- page fetches the rows for the posts on screen and counts them, which is
+-- plenty at this size and can never drift out of step.
+--
+-- Anyone can read likes, the same as posts. Only the person signed in can
+-- add or remove their own; user_id fills itself in from the session.
+-- ---------------------------------------------------------------------
+create table if not exists public.likes (
+    post_id    uuid not null references public.posts (id) on delete cascade,
+    user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+    created_at timestamptz not null default now(),
+    primary key (post_id, user_id)
+);
+
+alter table public.likes enable row level security;
+
+drop policy if exists "likes are readable by everyone" on public.likes;
+create policy "likes are readable by everyone"
+    on public.likes for select
+    using (true);
+
+drop policy if exists "you can like as yourself" on public.likes;
+create policy "you can like as yourself"
+    on public.likes for insert to authenticated
+    with check (auth.uid() = user_id);
+
+drop policy if exists "you can remove your own like" on public.likes;
+create policy "you can remove your own like"
+    on public.likes for delete to authenticated
+    using (auth.uid() = user_id);
+
+notify pgrst, 'reload schema';
+
+
+-- ---------------------------------------------------------------------
+-- Usernames and bios.
+--
+-- display_name is what people see and does not have to be unique: two
+-- people can both be "Dan". username is the unique @handle that search
+-- and links use. Lowercase letters, digits and underscores, 3 to 20
+-- characters, so it is safe in a URL and cannot be confused by case.
+--
+-- free_username() turns any text into a username nobody has yet, by
+-- cleaning it up and adding a number if it is taken. Existing profiles
+-- get one made from their display name; new ones get the name chosen at
+-- sign up, or the same fallback.
+-- ---------------------------------------------------------------------
+alter table public.profiles add column if not exists username text;
+alter table public.profiles add column if not exists bio text not null default '';
+
+create or replace function public.free_username(wanted text, for_id uuid)
+returns text
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+    base      text;
+    candidate text;
+    n         int := 1;
+begin
+    base := left(regexp_replace(lower(coalesce(wanted, '')), '[^a-z0-9_]+', '', 'g'), 20);
+    if length(base) < 3 then
+        base := 'user' || left(replace(for_id::text, '-', ''), 6);
+    end if;
+    candidate := base;
+    while exists (select 1 from public.profiles where username = candidate and id <> for_id) loop
+        n := n + 1;
+        candidate := left(base, 20 - length(n::text)) || n::text;
+    end loop;
+    return candidate;
+end;
+$$;
+
+-- Give every existing profile a username, oldest account first.
+do $$
+declare
+    r record;
+begin
+    for r in select id, display_name from public.profiles where username is null order by created_at loop
+        update public.profiles
+           set username = public.free_username(r.display_name, r.id)
+         where id = r.id;
+    end loop;
+end
+$$;
+
+alter table public.profiles alter column username set not null;
+create unique index if not exists profiles_username_key on public.profiles (username);
+
+alter table public.profiles drop constraint if exists profiles_username_format;
+alter table public.profiles
+    add constraint profiles_username_format
+    check (username ~ '^[a-z0-9_]{3,20}$');
+
+alter table public.profiles drop constraint if exists profiles_bio_length;
+alter table public.profiles
+    add constraint profiles_bio_length
+    check (char_length(bio) <= 150);
+
+-- Sign up now passes a username as well as a display name.
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+    name text := coalesce(
+        nullif(trim(new.raw_user_meta_data ->> 'display_name'), ''),
+        split_part(new.email, '@', 1)
+    );
+begin
+    insert into public.profiles (id, display_name, username)
+    values (
+        new.id,
+        name,
+        public.free_username(coalesce(new.raw_user_meta_data ->> 'username', name), new.id)
+    )
+    on conflict (id) do nothing;
+    return new;
+end;
+$$;
+
+
+-- ---------------------------------------------------------------------
+-- Follows.
+--
+-- One row per "A follows B". One way, no approval, like Instagram: the
+-- primary key is the pair, so following twice is refused by the database,
+-- and unfollowing is deleting that row. Nobody can follow themselves.
+--
+-- Anyone can read who follows whom (follower counts are public). Only
+-- the person signed in can add or remove their own follows; follower_id
+-- fills itself in from the session.
+-- ---------------------------------------------------------------------
+create table if not exists public.follows (
+    follower_id uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+    followee_id uuid not null references public.profiles (id) on delete cascade,
+    created_at  timestamptz not null default now(),
+    primary key (follower_id, followee_id),
+    constraint follows_not_self check (follower_id <> followee_id)
+);
+
+-- "Who follows me" reads by followee; the primary key covers the other way.
+create index if not exists follows_followee_idx on public.follows (followee_id);
+
+alter table public.follows enable row level security;
+
+drop policy if exists "follows are readable by everyone" on public.follows;
+create policy "follows are readable by everyone"
+    on public.follows for select
+    using (true);
+
+drop policy if exists "you can follow as yourself" on public.follows;
+create policy "you can follow as yourself"
+    on public.follows for insert to authenticated
+    with check (auth.uid() = follower_id);
+
+drop policy if exists "you can unfollow as yourself" on public.follows;
+create policy "you can unfollow as yourself"
+    on public.follows for delete to authenticated
+    using (auth.uid() = follower_id);
+
+notify pgrst, 'reload schema';

@@ -1,12 +1,15 @@
 :root {
-    color-scheme: dark;
+    color-scheme: light;
 
-    --bg: #0E0F13;
-    --surface: #191B21;
-    --ink: #F2F3F5;
-    --muted: #A0A4AE;
-    --accent: #30c868;
-    --accent-ink: #0E0F13;
+    /* Cobalt Sky: pale sky blue, white cards, navy ink, one cobalt accent. */
+    --bg: #EEF3FB;
+    --surface: #FFFFFF;
+    --surface-2: #DCE6F6;
+    --ink: #0E1A33;
+    --muted: #4F5D78;
+    --faint: #A3B0C7;           /* disabled controls, days still to come */
+    --accent: #2B59D9;
+    --accent-ink: #FFFFFF;      /* text on the accent, and on a mood colour */
 
     --font-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
     --font-text: "Inter", "Helvetica Neue", Arial, sans-serif;
@@ -617,13 +620,82 @@ body.is-dropping::before {
    Referenced by name across the pages, so a value can change here without
    touching any HTML. */
 :root {
-    --mood-calm:       #4ADE80;
-    --mood-joyful:     #FBBF24;
-    --mood-tense:      #F87171;
-    --mood-melancholy: #60A5FA;
-    --mood-dark:       #A78BFA;
-    --mood-romantic:   #F472B6;
-    --mood-nostalgic:  #D4A373;
+    /* Deep enough to read as text on the pale page, and to carry white
+       text when used as a fill. */
+    --mood-calm:       #1F7A4C;
+    --mood-joyful:     #8A5800;
+    --mood-tense:      #B8352A;
+    --mood-melancholy: #2F5DA8;
+    --mood-dark:       #5B45B0;
+    --mood-romantic:   #B23A72;
+    --mood-nostalgic:  #8A5526;
+}
+
+
+/* ---- dark mode ---- */
+/*
+ * Cobalt Night: the same blues, turned down. The page is a deep navy, not
+ * black, so photos keep their edges and the cards still read as cards.
+ * The accent and the mood colours are lifted a step, enough to read as
+ * text on the dark page while still carrying white text as a fill.
+ *
+ * It follows the device setting unless the person picked one with the
+ * switch in the top bar, which sets data-theme on <html> (theme.js). The
+ * block is written twice because a media query cannot be combined with
+ * the attribute in one selector list.
+ */
+:root {
+    --accent-hover: #1F47B8;
+    --hover: #CBD8EE;              /* a surface-2 control under the pointer */
+    --overlay: rgb(255 255 255 / 0.9);   /* small labels sitting on a photo */
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0B1220;
+    --surface: #141D30;
+    --surface-2: #1F2B45;
+    --ink: #E6ECF8;
+    --muted: #9AA8C2;
+    --faint: #4A5874;
+    --accent: #5B84F0;
+    --accent-hover: #7398F4;
+    --hover: #2A3856;
+    --overlay: rgb(20 29 48 / 0.88);
+    --photo-wait: #1F2B45;
+
+    --mood-calm:       #3E9E6C;
+    --mood-joyful:     #B47A12;
+    --mood-tense:      #DB5A4E;
+    --mood-melancholy: #4F7FD0;
+    --mood-dark:       #8169DA;
+    --mood-romantic:   #D25A94;
+    --mood-nostalgic:  #B07444;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #0B1220;
+        --surface: #141D30;
+        --surface-2: #1F2B45;
+        --ink: #E6ECF8;
+        --muted: #9AA8C2;
+        --faint: #4A5874;
+        --accent: #5B84F0;
+        --accent-hover: #7398F4;
+        --hover: #2A3856;
+        --overlay: rgb(20 29 48 / 0.88);
+        --photo-wait: #1F2B45;
+
+        --mood-calm:       #3E9E6C;
+        --mood-joyful:     #B47A12;
+        --mood-tense:      #DB5A4E;
+        --mood-melancholy: #4F7FD0;
+        --mood-dark:       #8169DA;
+        --mood-romantic:   #D25A94;
+        --mood-nostalgic:  #B07444;
+    }
 }
 
 /* ---- diary.html ---- */

@@ -1,15 +1,150 @@
 /*
  * interactions.css
  *
- * Reserved for the interaction pass. Loaded by every page already so that
- * when the JS lands, the CSS mount points are live without touching HTML.
+ * Motion and feedback shared by every page:
+ * - page to page view transitions
+ * - toasts
+ * - avatar pictures and the profile picture picker
  *
- * Planned contents:
- * - Cross-page view transitions
- * - Share-sheet bottom-sheet styling and open/close animation
- * - Stagger-reveal rules for [data-stagger="reveal"] song list
- * - Diary cell tap-to-open modal
- * - Loading skeleton shimmer
- * - Toast notification styling
- * - Button press feedback
+ * Every animation here is decoration, so all of it switches off under
+ * prefers-reduced-motion.
  */
+
+/* ---- page to page ---- */
+
+/* Same origin navigations cross-fade instead of flashing white. Browsers
+   without cross-document view transitions just navigate as before. */
+@view-transition {
+    navigation: auto;
+}
+
+/* The top bar and tab bar are on every page, so they hold still while the
+   content between them changes. */
+.site-top { view-transition-name: top-bar; }
+.tabbar   { view-transition-name: tab-bar; }
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 0.22s;
+    animation-timing-function: ease-out;
+}
+
+/* The calendar swaps months in place: name it so only it fades. */
+.calendar__days { view-transition-name: month-days; }
+
+::view-transition-old(month-days),
+::view-transition-new(month-days) {
+    animation-duration: 0.2s;
+}
+
+/* ---- toasts ---- */
+
+.toasts {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--tab-height, 3.5rem) + env(safe-area-inset-bottom, 0px) + 0.75rem);
+    z-index: 60;
+    width: min(24rem, calc(100vw - 2rem));
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    pointer-events: none;
+}
+
+.toast {
+    margin: 0;
+    max-width: 100%;
+    padding: 0.65rem 1rem;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--bg);
+    font-size: var(--step-small);
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: center;
+    pointer-events: auto;
+    cursor: pointer;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.22s ease-out, transform 0.22s ease-out;
+}
+.toast.is-shown {
+    opacity: 1;
+    transform: none;
+}
+.toast--error {
+    background: var(--mood-tense);
+    color: var(--accent-ink);
+}
+
+/* ---- avatars with pictures ---- */
+
+.avatar,
+.poster__face {
+    position: relative;
+    overflow: hidden;
+}
+
+.avatar__img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 50%;
+}
+
+/* With a picture loaded the initials stay in the DOM, as the fallback,
+   but out of sight. */
+.has-image > .avatar__initials,
+.has-image > .avatar__mark { visibility: hidden; }
+
+/* ---- the profile picture picker ---- */
+
+.avatar-picker {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    border-radius: 50%;
+    cursor: pointer;
+}
+.avatar-picker:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+.avatar-picker__badge {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: var(--ink);
+    color: var(--bg);
+    border: 2px solid var(--bg);
+    display: grid;
+    place-items: center;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.avatar-picker.is-busy .avatar { opacity: 0.45; }
+.avatar-picker.is-busy .avatar-picker__badge { animation: picker-pulse 0.9s ease-in-out infinite alternate; }
+
+@keyframes picker-pulse {
+    to { opacity: 0.35; }
+}
+
+/* ---- reduced motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+    @view-transition { navigation: none; }
+
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) { animation: none; }
+
+    .toast { transition: none; }
+    .avatar-picker.is-busy .avatar-picker__badge { animation: none; }
+}

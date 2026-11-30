@@ -9,7 +9,7 @@
  * anything.
  */
 
-import { getUser, isSignedIn, AUTH_EVENT } from './api.js';
+import { getUser, isSignedIn, getProfile, AUTH_EVENT, AVATAR_EVENT } from './api.js';
 import { displayNameOf } from './session-ui.js';
 
 const AVATAR_MOODS = ['joyful', 'melancholy', 'tense', 'romantic', 'calm', 'nostalgic', 'dark'];
@@ -28,13 +28,67 @@ export function avatarMood(seed) {
     return AVATAR_MOODS[Math.abs(hash) % AVATAR_MOODS.length];
 }
 
-/* Builds the small round avatar used in post cards. */
-export function renderAvatar(name, seed) {
+/*
+ * Puts a picture into an avatar circle, keeping the initials underneath
+ * as the fallback: if the image fails to load, it removes itself and the
+ * initials show again.
+ */
+export function setAvatarImage(el, url) {
+    const old = el.querySelector('.avatar__img');
+    if (old) old.remove();
+    el.classList.toggle('has-image', Boolean(url));
+    if (!url) return;
+
+    const img = document.createElement('img');
+    img.className = 'avatar__img';
+    img.src = url;
+    img.alt = '';
+    img.decoding = 'async';
+    img.addEventListener('error', () => {
+        img.remove();
+        el.classList.remove('has-image');
+    }, { once: true });
+    el.appendChild(img);
+}
+
+/* Builds the small round avatar used in post cards and headers. */
+export function renderAvatar(name, seed, url = null) {
     const el = document.createElement('span');
     el.className = `avatar avatar--${avatarMood(seed)}`;
-    el.textContent = initialsOf(name);
+    el.dataset.avatarFor = seed || '';
+
+    const initials = document.createElement('span');
+    initials.className = 'avatar__initials';
+    initials.textContent = initialsOf(name);
+    el.appendChild(initials);
+
+    setAvatarImage(el, url);
     el.setAttribute('aria-hidden', 'true');
     return el;
+}
+
+/*
+ * Your own picture, for the top right button. Kept in localStorage so the
+ * button does not flash initials on every page load before the profile
+ * request returns.
+ */
+const OWN_AVATAR_KEY = 'vibecheck-own-avatar';
+
+function cachedOwnAvatar(userId) {
+    try {
+        const saved = JSON.parse(localStorage.getItem(OWN_AVATAR_KEY) || 'null');
+        return saved && saved.userId === userId ? saved.url : null;
+    } catch (err) {
+        return null;
+    }
+}
+
+function cacheOwnAvatar(userId, url) {
+    try {
+        localStorage.setItem(OWN_AVATAR_KEY, JSON.stringify({ userId, url }));
+    } catch (err) {
+        // Storage blocked: the picture just loads a moment later.
+    }
 }
 
 export function initAccountControl({ onOpenAuth }) {
@@ -64,6 +118,8 @@ export function initAccountControl({ onOpenAuth }) {
             button.classList.add(`avatar--${avatarMood(user.id || name)}`);
             if (mark) mark.textContent = initialsOf(name);
             if (label) label.textContent = `Account menu for ${name}`;
+            setAvatarImage(button, cachedOwnAvatar(user.id));
+            loadOwnAvatar(user.id);
         } else {
             for (const mood of AVATAR_MOODS) button.classList.remove(`avatar--${mood}`);
             button.classList.add('avatar--button-empty');
@@ -73,6 +129,7 @@ export function initAccountControl({ onOpenAuth }) {
                     '<path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-3.9 0-7 2.2-7 5v1h14v-1c0-2.8-3.1-5-7-5Z"/></svg>';
             }
             if (label) label.textContent = 'Sign in';
+            setAvatarImage(button, null);
             closeMenu();
         }
     }
@@ -94,6 +151,29 @@ export function initAccountControl({ onOpenAuth }) {
     });
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') closeMenu();
+    });
+
+    async function loadOwnAvatar(userId) {
+        try {
+            const profile = await getProfile(userId);
+            const url = profile && profile.avatar_url ? profile.avatar_url : null;
+            cacheOwnAvatar(userId, url);
+            const user = getUser();
+            if (user && user.id === userId) setAvatarImage(button, url);
+        } catch (err) {
+            // Initials are a fine fallback.
+        }
+    }
+
+    // A new picture from the profile page: update the button, and every
+    // avatar of this person already on the page.
+    window.addEventListener(AVATAR_EVENT, (event) => {
+        const { userId, url } = event.detail || {};
+        cacheOwnAvatar(userId, url);
+        setAvatarImage(button, url);
+        for (const el of document.querySelectorAll(`[data-avatar-for="${CSS.escape(userId)}"]`)) {
+            setAvatarImage(el, url);
+        }
     });
 
     window.addEventListener(AUTH_EVENT, refresh);

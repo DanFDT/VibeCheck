@@ -1,0 +1,1577 @@
+/*
+ * browse.css
+ *
+ * The browse layout shared by the feed and the profile page: a row of
+ * avatars, a two column masonry of small post cards, a bottom sheet that
+ * holds the full post, and a tab bar along the bottom.
+ *
+ * Night Studio palette: near black ground, cards one tone step up, no
+ * borders or shadows. Each card carries its mood colour in one custom
+ * property, --mood, which the dot, the label, the play button and the
+ * progress line all read from.
+ */
+
+:root {
+    --browse-width: 40rem;      /* two columns of about 300px at most */
+    --tab-height: 3.5rem;
+    --card-raised: var(--surface-2);     /* the card whose song is playing */
+    --photo-wait: #CBD8EE;      /* behind a photo that has not loaded; darker in dark mode */
+    --face: var(--surface-2);            /* inside an avatar circle */
+    --card-radius: 14px;
+}
+
+/* ---- page frame ---- */
+
+.page-browse {
+    /* Room for the fixed tab bar, so the footer is never under it. */
+    padding-bottom: calc(var(--tab-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.page-browse .site-top__inner {
+    max-width: var(--browse-width);
+}
+
+.page-browse .site-top__inner { padding-inline: 1rem 0.4rem; }
+
+.page-browse .wordmark {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.1875rem;
+    letter-spacing: -0.03em;
+}
+
+/* Wins over the phone rule in feed.css that takes the feed edge to edge:
+   the grid keeps a small margin at every width. */
+.page-browse .feed {
+    max-width: var(--browse-width);
+    padding-inline: 0.75rem;
+}
+
+.page-browse .feed-state,
+.page-browse .feed-invite,
+.page-browse .feed-more { padding-inline: 0.25rem; }
+
+/* ---- new posts ---- */
+
+/* Floats just under the top bar, over the feed, until tapped. */
+.new-posts {
+    position: fixed;
+    z-index: 25;
+    top: calc(var(--top-height, 3.5rem) + 0.5rem);
+    left: 50%;
+    transform: translateX(-50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.5rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 999px;
+    /* Navy, not the accent blue: it floats over the coloured vibe card. */
+    background: var(--ink);
+    color: var(--bg);
+    box-shadow: 0 4px 14px rgb(14 26 51 / 0.25);
+    font: inherit;
+    font-size: var(--step-small);
+    font-weight: 600;
+    cursor: pointer;
+    animation: pill-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.new-posts:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+@keyframes pill-in {
+    from { opacity: 0; transform: translate(-50%, -8px); }
+}
+
+/* ---- like and share ---- */
+
+.like {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    min-height: 2.25rem;
+    padding: 0 0.35rem;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--step-small);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+.like:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.like__icon { display: grid; }
+.like[aria-pressed="true"] .like__icon { color: var(--mood-tense); }
+.like[aria-pressed="true"] .like__icon svg { animation: like-pop 0.3s ease-out; }
+
+@keyframes like-pop {
+    40% { transform: scale(1.3); }
+}
+
+/* Under the photo of an open post: the heart and its count. */
+.post-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: -0.35rem 0 0 -0.35rem;
+}
+
+/* On a feed card the heart sits at the end of the name row, above the
+   card-wide open button so a tap is a like, not an open. */
+.tile__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-width: 0;
+}
+.tile__foot .like {
+    position: relative;
+    z-index: 2;
+    min-height: 2rem;
+    margin: -0.4rem -0.35rem -0.4rem 0;
+    color: var(--muted);
+    font-size: 0.75rem;
+}
+
+/* ---- the rail and the column ---- */
+
+/* Flex rather than grid, so when the rail is hidden (nobody to show) the
+   posts simply take the whole width. */
+.feed-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.feed-main {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* The rail sticks just under the top bar and scrolls on its own when
+   there are more faces than fit. */
+.feed-rail {
+    flex: none;
+    position: sticky;
+    top: calc(var(--top-height, 3.5rem) + 0.5rem);
+    max-height: calc(100vh - var(--top-height, 3.5rem) - var(--tab-height) - 1.5rem);
+    max-height: calc(100dvh - var(--top-height, 3.5rem) - var(--tab-height) - 1.5rem);
+    overflow-y: auto;
+    scrollbar-width: none;
+    overscroll-behavior-y: contain;
+}
+.feed-rail::-webkit-scrollbar { display: none; }
+
+/* ---- who posted ---- */
+
+.posters {
+    list-style: none;
+    margin: 0;
+    padding: 0.25rem 0.1rem 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+.posters::-webkit-scrollbar { display: none; }
+
+.poster {
+    width: 3rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.35rem;
+    color: inherit;
+    text-decoration: none;
+    --mood: var(--faint);
+}
+
+.poster__ring {
+    width: 2.875rem;
+    height: 2.875rem;
+    border-radius: 50%;
+    padding: 2px;
+    background: var(--mood);
+}
+
+.poster__face {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: var(--face);
+    font-family: var(--font-display);
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.poster__name {
+    max-width: 100%;
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Filtering to one person: their face stays, the others step back. */
+.posters.is-filtering .poster { opacity: 0.4; transition: opacity 0.2s; }
+.posters.is-filtering .poster.is-active,
+.posters.is-filtering .poster:hover { opacity: 1; }
+.poster.is-active .poster__ring { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+.poster.is-active .poster__name { color: var(--ink); font-weight: 600; }
+
+/* The bar above a filtered feed: "DanFD's posts", profile, show everyone. */
+.feed-filter {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0 0 0.75rem;
+    padding: 0.3rem 0.3rem 0.3rem 0.9rem;
+    border-radius: 999px;
+    background: var(--surface);
+}
+.feed-filter__name {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: var(--step-small);
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.feed-filter__button {
+    flex: none;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.feed-filter__button:hover { background: var(--surface-2); }
+.feed-filter__button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.poster:hover .poster__name,
+.poster:focus-visible .poster__name { color: var(--ink); }
+.poster:focus-visible { outline: none; }
+.poster:focus-visible .poster__ring { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* ---- the grid ---- */
+
+/* Flex, not grid: a grid row sizes itself before a card's photo has its
+   aspect ratio, and the rows came out short and overlapping. */
+.feed-grid {
+    display: flex;
+    gap: 0.625rem;
+    align-items: flex-start;
+}
+
+.feed-column {
+    flex: 1 1 0;
+    min-width: 0;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+}
+
+/* ---- one card ---- */
+
+.tile {
+    position: relative;
+    border-radius: var(--card-radius);
+    background: var(--surface);
+    overflow: hidden;
+    --mood: var(--muted);
+    animation: tile-in 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation-delay: calc(var(--i, 0) * 40ms);
+}
+
+.tile--calm       { --mood: var(--mood-calm); }
+.tile--joyful     { --mood: var(--mood-joyful); }
+.tile--tense      { --mood: var(--mood-tense); }
+.tile--melancholy { --mood: var(--mood-melancholy); }
+.tile--dark       { --mood: var(--mood-dark); }
+.tile--romantic   { --mood: var(--mood-romantic); }
+.tile--nostalgic  { --mood: var(--mood-nostalgic); }
+
+.poster--calm       { --mood: var(--mood-calm); }
+.poster--joyful     { --mood: var(--mood-joyful); }
+.poster--tense      { --mood: var(--mood-tense); }
+.poster--melancholy { --mood: var(--mood-melancholy); }
+.poster--dark       { --mood: var(--mood-dark); }
+.poster--romantic   { --mood: var(--mood-romantic); }
+.poster--nostalgic  { --mood: var(--mood-nostalgic); }
+
+.tile:hover,
+.tile.is-current { background: var(--card-raised); }
+
+.tile__media {
+    position: relative;
+    background: var(--photo-wait);
+}
+
+.tile__photo {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+}
+
+.tile__count {
+    position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 9px;
+    background: var(--overlay);
+    color: var(--ink);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+/* A small round mute switch in the photo's corner. It sits above the
+   card-wide open button, so tapping it does not open the post. */
+.tile__sound {
+    position: absolute;
+    right: 0.6rem;
+    bottom: 0.75rem;
+    z-index: 2;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(14 26 51 / 0.55);
+    color: #FFFFFF;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+/* A 32px circle, but a 44px target. */
+.tile__sound::before {
+    content: "";
+    position: absolute;
+    inset: -6px;
+}
+.tile__sound:hover { background: rgb(14 26 51 / 0.75); }
+/* The tap always belongs to the button, never to the icon inside it. */
+.tile__sound svg { pointer-events: none; }
+.tile__sound:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+
+/* The hidden player inside each card. */
+.tile .song-embed {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.tile__progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: rgb(14 26 51 / 0.18);
+    display: none;
+}
+.tile__progress > span {
+    display: block;
+    height: 100%;
+    width: calc(var(--progress, 0) * 100%);
+    background: var(--mood);
+}
+
+.tile.is-current .tile__progress { display: block; }
+
+.tile__body {
+    padding: 0.55rem 0.65rem 0.7rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.tile__meta {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+}
+
+.tile__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--mood);
+    flex: none;
+}
+
+.tile__mood {
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--mood);
+}
+
+.tile__time {
+    margin-left: auto;
+    color: var(--muted);
+}
+
+/* The song title is the card's one button. Its ::after covers the whole
+   card, so a tap anywhere opens the post. */
+.tile__open {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.tile__open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: var(--card-radius);
+}
+.tile__open:focus-visible { outline: none; }
+.tile__open:focus-visible::after { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+.tile__who {
+    font-size: 0.75rem;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+@keyframes tile-in {
+    from { opacity: 0; transform: translateY(10px); }
+}
+
+/* ---- tab bar ---- */
+
+.tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    background: var(--bg);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.tabbar__inner {
+    max-width: var(--browse-width);
+    height: var(--tab-height);
+    margin-inline: auto;
+    display: flex;
+}
+
+.tabbar a {
+    flex: 1 1 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+}
+.tabbar a:hover,
+.tabbar a[aria-current="page"] { color: var(--ink); }
+.tabbar a:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
+
+/* ---- the sheet ---- */
+
+.post-sheet {
+    border: 0;
+    padding: 0;
+    margin: auto auto 0;
+    /* Wider, so the photo is bigger, and at least most of the screen tall
+       so it reads as the post taking over rather than a small card. */
+    width: min(100%, 36rem);
+    max-width: 100%;
+    max-height: 94vh;
+    max-height: 94dvh;
+    background: var(--bg);
+    color: var(--ink);
+    border-radius: 18px 18px 0 0;
+    overflow: hidden;
+}
+.post-sheet[open] {
+    display: flex;
+    flex-direction: column;
+    animation: sheet-up 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.post-sheet::backdrop {
+    background: rgb(14 26 51 / 0.45);
+    animation: backdrop-in 0.3s ease-out;
+}
+
+/* Nothing behind the sheet should scroll while it is open. */
+body:has(.post-sheet[open]) { overflow: hidden; }
+
+.post-sheet__bar {
+    position: relative;
+    flex: none;
+    height: 3rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem 0 1rem;
+}
+
+/* Previous / "Nov 16 . 2 of 4" / next, as one small pill. */
+.post-sheet__pager {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    padding: 0.15rem;
+    border-radius: 999px;
+    background: var(--surface);
+}
+.post-sheet__where {
+    min-width: 6.5rem;
+    text-align: center;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.post-sheet__step {
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.post-sheet__step:hover:not(:disabled) { background: var(--surface-2); }
+.post-sheet__step:disabled { color: var(--faint); cursor: default; }
+.post-sheet__step:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.post-sheet__handle {
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    width: 2.25rem;
+    height: 4px;
+    margin-left: -1.125rem;
+    border-radius: 2px;
+    background: var(--surface-2);
+}
+
+.post-sheet__close {
+    margin-left: auto;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.post-sheet__close:hover { color: var(--ink); }
+
+.post-sheet__body {
+    list-style: none;
+    margin: 0;
+    padding: 0.5rem 1rem calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    /* The post is sized to fit, so this only scrolls on a very short
+       screen, and even then without a visible bar. */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    touch-action: pan-y;
+}
+.post-sheet__body::-webkit-scrollbar { display: none; }
+.post-sheet__body:focus { outline: none; }
+
+/*
+ * One post fits on the screen: the photo takes whatever height is left
+ * after the bar, the name, the caption and the song, about 19rem. A photo
+ * shaped to fit is unchanged; a taller one is shown whole with bars at
+ * the sides rather than cropped or scrolled.
+ */
+.post-sheet .gallery-track,
+.post-sheet .post-card > .post-photo {
+    /* Full width even when the height is capped; otherwise the frame
+       keeps the photo's shape, narrows, and sits off to the left. */
+    width: 100%;
+    max-height: calc(94vh - 19rem);
+    max-height: calc(94dvh - 19rem);
+    border-radius: 14px;
+    background: var(--surface-2);
+}
+.post-sheet .gallery-slide,
+.post-sheet .post-card > .post-photo { object-fit: contain !important; }
+
+/* Long captions stop at three lines here. */
+.post-sheet .post-caption {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* The sheet supplies the side margin, so the phone rule in feed.css that
+   pads the post's text would double it. */
+.post-sheet .post-meta,
+.post-sheet .post-body { padding-inline: 0; }
+
+@keyframes sheet-up {
+    from { transform: translateY(100%); }
+}
+@keyframes backdrop-in {
+    from { opacity: 0; }
+}
+
+/* ---- profile header ---- */
+
+.profile-head {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 0.25rem 1.25rem;
+}
+
+.profile-head .avatar {
+    width: 4.5rem;
+    height: 4.5rem;
+    font-size: 1.5rem;
+}
+
+.profile-head__text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+}
+
+.profile-head__name {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.5rem;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+}
+
+.profile-head__stats {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+
+.profile-head__new {
+    margin-top: 0.5rem;
+    align-self: flex-start;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--accent);
+    color: var(--accent-ink);
+    display: grid;
+    place-items: center;
+    text-decoration: none;
+}
+.profile-head__new:hover { background: var(--accent-hover); }
+.profile-head__new:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- feed: the 24 hour line ---- */
+
+.feed-window {
+    margin: 0 0 0.75rem;
+    padding-inline: 0.25rem;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+
+/* ---- today's vibe ---- */
+
+/*
+ * The colour is a layer of its own (::before), set from today.js as
+ * --vibe-bg: one glow per mood plus a fade underneath. It is a little
+ * bigger than the card and drifts slowly, so the colours seem to move.
+ * A soft dark wash over it keeps the white text readable on any mix.
+ */
+.vibe {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    margin: 0 0 1rem;
+    padding: 1rem 1rem 0.9rem;
+    border-radius: 20px;
+    color: #FFFFFF;
+    background: #22409E;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+.vibe::before {
+    content: "";
+    position: absolute;
+    inset: -25%;
+    z-index: -2;
+    background: var(--vibe-bg, #2B59D9);
+    animation: vibe-drift 18s ease-in-out infinite alternate;
+}
+.vibe::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: linear-gradient(180deg, rgb(14 26 51 / 0.05), rgb(14 26 51 / 0.28));
+}
+
+@keyframes vibe-drift {
+    from { transform: translate(-4%, -3%) rotate(0deg) scale(1); }
+    to   { transform: translate(4%, 3%) rotate(8deg) scale(1.08); }
+}
+
+.vibe__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    max-width: none;
+    font-size: 0.75rem;
+    font-weight: 600;
+    opacity: 0.9;
+}
+
+.vibe__streak {
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.22);
+    color: #FFFFFF;
+    font-size: 0.6875rem;
+}
+
+.vibe__title {
+    font-size: clamp(1.375rem, 1.2rem + 0.8vw, 1.625rem);
+    font-weight: 600;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    max-width: 20ch;
+    text-shadow: 0 1px 12px rgb(14 26 51 / 0.25);
+}
+
+.vibe__moods {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.85rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+.vibe__moods li {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+/* Each mood's own colour, ringed in white so it shows on the mix. */
+.vibe__dot {
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.9);
+}
+
+.vibe__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    max-width: none;
+    margin-top: 0.15rem;
+    font-size: var(--step-small);
+    font-weight: 500;
+}
+
+.vibe__action {
+    flex: none;
+    min-height: 2.5rem;
+    padding: 0 1.1rem;
+    border-radius: 999px;
+    background: #FFFFFF;
+    color: #0E1A33;          /* always navy on the white pill, in either mode */
+    font-weight: 600;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+}
+.vibe__action:hover { background: #EEF3FB; }
+.vibe__action:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .vibe::before { animation: none; }
+}
+
+/* ---- compose: three steps on one screen ---- */
+
+/* Step 1. Each option is a big tap target. On a phone there are two side
+   by side; on a computer the one left fills the row and doubles as the
+   drop zone. */
+.compose { width: 100%; }
+
+.pick {
+    margin: 1.25rem 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.pick__option {
+    position: relative;
+    flex: 1 1 0;
+    min-height: 9rem;
+    border-radius: 18px;
+    border: 1.5px dashed var(--faint);
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    cursor: pointer;
+    transition: border-color 0.15s, background-color 0.15s;
+}
+.pick__option svg { color: var(--accent); }
+.pick__option:hover { border-color: var(--accent); }
+.pick__option:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The real inputs stay in the page, focusable, but out of sight. */
+.pick__option input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.pick__hint {
+    flex: 1 0 100%;
+    max-width: none;
+    margin: 0;
+    text-align: center;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+
+@media (pointer: fine) {
+    .pick__option { min-height: 12rem; }
+}
+
+/* ---- the phone camera ---- */
+
+/* A 3:4 viewfinder, the shape of the photo it takes. On a short screen
+   it shrinks as a whole, never just in height, so what it shows is
+   always exactly what the photo will be. */
+.camera {
+    position: relative;
+    flex: none;
+    width: min(100%, 70vh * 3 / 4);
+    width: min(100%, 70dvh * 3 / 4);
+    margin-inline: auto;
+    aspect-ratio: 3 / 4;
+    border-radius: 22px;
+    overflow: hidden;
+    background: #0E1A33;
+}
+
+.camera__view {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.camera__view.is-mirrored { transform: scaleX(-1); }
+
+/* A white ring with a white disc, the shutter everyone knows. */
+.camera__shutter {
+    position: absolute;
+    left: 50%;
+    bottom: 1rem;
+    width: 4.25rem;
+    height: 4.25rem;
+    margin-left: -2.125rem;
+    padding: 0;
+    border: 4px solid #FFFFFF;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.85);
+    box-shadow: inset 0 0 0 3px rgb(14 26 51 / 0.35), 0 4px 14px rgb(0 0 0 / 0.3);
+    cursor: pointer;
+    transition: transform 0.1s;
+}
+.camera__shutter:active { transform: scale(0.92); }
+.camera__shutter:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+.camera__flip {
+    position: absolute;
+    right: 1rem;
+    bottom: 1.6rem;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: rgb(14 26 51 / 0.5);
+    color: #FFFFFF;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.camera__flip:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
+
+/* With the camera live, the gallery is a slim bar under it. */
+.pick.has-camera .pick__option {
+    flex: 1 0 100%;
+    min-height: 3.25rem;
+    flex-direction: row;
+    gap: 0.6rem;
+    border-style: solid;
+}
+.pick.has-camera .pick__option svg { width: 22px; height: 22px; }
+
+body.is-dropping .pick__option {
+    border-color: var(--accent);
+    background: var(--surface-2);
+}
+
+/* Step 2. */
+.flow {
+    margin-top: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.flow__photos { position: relative; }
+
+.flow__gallery {
+    border-radius: 16px;
+    overflow: hidden;
+    background: var(--surface-2);
+}
+.flow__gallery .post-photo { display: block; width: 100%; }
+
+.flow__change {
+    position: absolute;
+    top: 0.6rem;
+    left: 0.6rem;
+    z-index: 2;
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 999px;
+    background: var(--overlay);
+    box-shadow: 0 1px 6px rgb(14 26 51 / 0.25);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--step-small);
+    font-weight: 600;
+    cursor: pointer;
+}
+.flow__change:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.flow__mood {
+    margin: -0.5rem 0 0;
+    min-height: 1.75rem;
+    display: flex;
+    align-items: center;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+.flow__mood .mood-chip {
+    margin: 0;
+    padding: 0.35rem 0.85rem 0.35rem 0.65rem;
+    font-size: 0.8125rem;
+}
+.flow__mood--busy { animation: mood-wait 1s ease-in-out infinite alternate; }
+
+@keyframes mood-wait {
+    to { opacity: 0.45; }
+}
+
+.songs__title {
+    margin: 0 0 0.6rem;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+/* 16px text so phones do not zoom in when it is focused. */
+.songs__search {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0 1rem;
+    border: 1.5px solid var(--surface-2);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: 1rem;
+}
+.songs__search::placeholder { color: var(--muted); }
+.songs__search:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.songs__list {
+    list-style: none;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.songs__list .song-card {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0;
+    background: none;
+    outline: 0;
+}
+.songs__list .song-box {
+    flex: 1 1 auto;
+    min-width: 0;
+    border-radius: 14px;
+}
+.songs__list .song-card.is-chosen .song-box {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.song-pick {
+    flex: none;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 1.5px solid var(--surface-2);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--accent);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.song-pick:hover { border-color: var(--accent); }
+.song-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.song-card.is-chosen .song-pick {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+}
+
+.songs__empty {
+    margin: 0.75rem 0 0;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+
+/* A round down arrow, centred under the list. */
+.songs__more {
+    display: grid;
+    place-items: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    margin: 0.75rem auto 0;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface-2);
+    color: var(--ink);
+    cursor: pointer;
+}
+.songs__more:hover { background: var(--hover); }
+.songs__more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Step 3. */
+.flow .post-form {
+    margin: 0;
+    max-width: none;
+    gap: 0.75rem;
+}
+.flow .post-caption-input {
+    border: 1.5px solid var(--surface-2);
+    border-radius: 14px;
+    font-size: 1rem;
+    min-height: 3.5rem;
+}
+.flow .post-form .upload-button {
+    align-self: stretch;
+    min-height: 3rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .flow__mood--busy { animation: none; }
+}
+
+/* ---- profile: the month ---- */
+
+.month {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.month__nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.month__title {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 1.25rem;
+    letter-spacing: -0.02em;
+    text-align: center;
+}
+
+.month__step {
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.month__step:hover { background: var(--card-raised); }
+.month__step:disabled {
+    background: none;
+    color: var(--faint);
+    cursor: default;
+}
+.month__step:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.month__count {
+    margin: 0;
+    padding-inline: 0.25rem;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+
+/* The month's mood mix: one segment per mood, as wide as its share. */
+.month__moods {
+    display: flex;
+    gap: 3px;
+    height: 0.625rem;
+    border-radius: 5px;
+    overflow: hidden;
+}
+.month__segment {
+    flex: 1 1 0;
+    min-width: 6px;
+    background: var(--mood);
+}
+
+.month__legend {
+    list-style: none;
+    margin: 0;
+    padding: 0 0.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.9rem;
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+.month__legend li {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.month__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--mood);
+}
+
+/* ---- profile: the calendar ---- */
+
+.calendar { margin-top: 0.25rem; }
+
+/* Grid is safe here: every square has a fixed 1:1 shape, so nothing
+   depends on a photo's own aspect ratio resolving first. */
+.calendar__weekdays,
+.calendar__days {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.calendar__weekdays {
+    margin-bottom: 0.4rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-align: center;
+}
+
+.day {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    background: var(--surface);
+    overflow: hidden;
+}
+.day--blank { background: none; }
+.day.is-future { background: none; }
+
+.day__number {
+    position: absolute;
+    top: 0.3rem;
+    left: 0.4rem;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--muted);
+}
+.day.is-future .day__number { color: var(--faint); }
+
+/* More than one post that day: a small count in the top corner. */
+.day__count {
+    position: absolute;
+    z-index: 1;
+    top: 0.25rem;
+    right: 0.25rem;
+    min-width: 1.1rem;
+    padding: 0.1rem 0.3rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 0.625rem;
+    font-weight: 600;
+    line-height: 1.3;
+    text-align: center;
+}
+
+.day.is-today { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.day.is-today .day__number { color: var(--ink); font-weight: 600; }
+
+.day__open {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: var(--photo-wait);
+    cursor: pointer;
+}
+
+.day__photo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* The mood edge, drawn over the photo so the photo never shifts. */
+.day__open::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 8px;
+    box-shadow: inset 0 0 0 2px var(--mood);
+}
+
+/* The date sits on the photo, so it gets a small dark chip to stay legible. */
+.day--posted .day__number {
+    z-index: 1;
+    top: 0.25rem;
+    left: 0.25rem;
+    padding: 0.15rem 0.25rem;
+    border-radius: 4px;
+    background: var(--overlay);
+    color: var(--ink);
+}
+
+.day__open:hover .day__photo { opacity: 0.85; }
+.day__open:focus-visible { outline: none; }
+.day__open:focus-visible::after { box-shadow: inset 0 0 0 3px var(--ink); }
+
+/* ---- motion ---- */
+
+@media (prefers-reduced-motion: reduce) {
+    .new-posts,
+    .like[aria-pressed="true"] .like__icon svg { animation: none; }
+    .tile,
+    .post-sheet[open],
+    .post-sheet::backdrop { animation: none; }
+}
+
+/* ---- compose, in the same frame ---- */
+
+/* Compose was laid out as a centred landing page. In the app it sits at
+   the top of the same column as the feed. */
+.page-compose .hero {
+    max-width: var(--browse-width);
+    margin-inline: auto;
+    justify-content: flex-start;
+    padding-block: 1rem 3rem;
+    padding-inline: 1rem;
+}
+
+.page-compose .hero h1 {
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+    max-width: none;
+}
+
+.page-compose .hero .lead {
+    font-size: var(--step-body);
+}
+
+.page-browse .upload-button {
+    border-radius: 999px;
+    font-weight: 600;
+}
+
+
+/* ---- people: search, follow, usernames ---- */
+
+/* A round icon button in the top bar, the size of the avatar beside it. */
+.top-icon {
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.top-icon:hover { color: var(--ink); background: var(--surface-2); }
+.top-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Search opens near the top, where the box is easy to reach, and is as
+   wide as the feed column. */
+.search-dialog {
+    border: 0;
+    padding: 0;
+    margin: 4.5rem auto auto;
+    width: min(32rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 6rem);
+    background: var(--surface);
+    color: var(--ink);
+    border-radius: 18px;
+    overflow: hidden;
+}
+.search-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+.search-dialog::backdrop {
+    background: rgb(14 26 51 / 0.45);
+}
+body:has(.search-dialog[open]) { overflow: hidden; }
+
+.search-dialog__bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+}
+
+.search-field {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 0.85rem;
+    min-height: 2.75rem;
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--muted);
+}
+.search-field:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search-field input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 1rem;      /* 16px, so a phone does not zoom in on focus */
+    outline: none;
+}
+.search-field input::-webkit-search-cancel-button { display: none; }
+
+.search-dialog__close {
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.search-dialog__close:hover { color: var(--ink); background: var(--bg); }
+
+.search-dialog__status {
+    margin: 0;
+    padding: 0 1.1rem 0.75rem;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+.search-dialog__status:empty { display: none; }
+
+.people {
+    list-style: none;
+    margin: 0;
+    padding: 0 0.5rem 0.5rem;
+    overflow-y: auto;
+}
+
+/* One person: face, name over @username, and Follow at the end. */
+.person {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.55rem 0.6rem;
+    border-radius: 12px;
+    color: inherit;
+    text-decoration: none;
+}
+.person:hover { background: var(--bg); }
+.person:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.person .avatar { width: 2.75rem; height: 2.75rem; font-size: 0.9rem; }
+
+.person__text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.person__name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.person__handle {
+    color: var(--muted);
+    font-size: var(--step-small);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Follow is the filled accent; Following steps back to a quiet outline,
+   the way every app shows a choice already made. */
+.follow-button {
+    flex: none;
+    min-width: 6.25rem;
+    min-height: 2.25rem;
+    padding: 0 1rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: inherit;
+    font-size: var(--step-small);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+.follow-button:hover { background: var(--accent-hover); }
+.follow-button.is-following {
+    background: var(--surface-2);
+    color: var(--ink);
+}
+.follow-button.is-following:hover { background: var(--hover); }
+.follow-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* On a profile, under the name and counts. */
+.profile-head .follow-button {
+    align-self: flex-start;
+    margin-top: 0.6rem;
+}
+
+.profile-head__handle {
+    margin: 0;
+    color: var(--muted);
+    font-weight: 500;
+}
+.profile-head__follows {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+.profile-head__follows:empty { display: none; }
+
+/* Sign up: the @ sits inside the box, in front of what you type. */
+.handle-field {
+    display: flex;
+    align-items: center;
+    background: var(--bg);
+}
+.handle-field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.handle-field__at {
+    padding-left: 0.7rem;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+.auth-form .handle-field input {
+    flex: 1;
+    min-width: 0;
+    padding-left: 0.15rem;
+    outline: none;
+}
+.field-hint[data-kind="ok"] { color: var(--accent); }
+.field-hint[data-kind="error"] { color: var(--mood-tense); }

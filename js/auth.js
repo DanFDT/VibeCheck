@@ -8,7 +8,85 @@
  * works and the browser's own required/type=email checks come for free.
  */
 
-import { signIn, signUp, isConfigured } from './api.js';
+import { signIn, signUp, isConfigured, isUsernameFree, USERNAME_PATTERN } from './api.js';
+
+/*
+ * The username field. It only ever holds what a username may contain:
+ * typing is lowercased and anything else dropped as you type. Until you
+ * touch it, it follows the display name ("Dan Kim" -> "dankim"). After
+ * a short pause it asks whether the name is free and says so under the
+ * field, so the clash shows up before the submit, not after.
+ */
+function cleanUsername(text) {
+    return String(text || '').toLowerCase().replace(/[^a-z0-9_]+/g, '').slice(0, 20);
+}
+
+function wireUsername(form) {
+    const nameInput = form.querySelector('[name="display_name"]');
+    const input = form.querySelector('[name="username"]');
+    const hint = form.querySelector('[data-username-hint]');
+    if (!input || !hint) return null;
+
+    const defaultHint = hint.innerHTML;
+    let touched = false;
+    let timer = 0;
+    let asked = '';
+    const known = new Map();   // username -> free?
+
+    function say(text, kind) {
+        if (!text) {
+            hint.innerHTML = defaultHint;
+            hint.dataset.kind = '';
+            return;
+        }
+        hint.textContent = text;
+        hint.dataset.kind = kind;
+    }
+
+    async function check() {
+        const name = input.value;
+        if (!USERNAME_PATTERN.test(name)) {
+            say(name ? 'At least 3 characters: letters, numbers or _.' : '', 'error');
+            return false;
+        }
+        if (!known.has(name)) {
+            asked = name;
+            try {
+                known.set(name, await isUsernameFree(name));
+            } catch (err) {
+                // Cannot tell right now; the database still refuses a clash.
+                say('', '');
+                return true;
+            }
+            if (asked !== input.value) return known.get(name);
+        }
+        const free = known.get(name);
+        say(free ? `@${name} is available` : `@${name} is taken`, free ? 'ok' : 'error');
+        return free;
+    }
+
+    function later() {
+        clearTimeout(timer);
+        timer = setTimeout(check, 350);
+    }
+
+    input.addEventListener('input', () => {
+        touched = input.value !== '';
+        const clean = cleanUsername(input.value);
+        if (clean !== input.value) input.value = clean;
+        later();
+    });
+
+    if (nameInput) {
+        nameInput.addEventListener('input', () => {
+            if (touched) return;
+            input.value = cleanUsername(nameInput.value);
+            later();
+        });
+    }
+
+    return { check, value: () => input.value };
+}
 
 function setMessage(form, text, kind = 'error') {
     const box = form.querySelector('[data-message]');
@@ -93,6 +171,8 @@ export function initAuthForms() {
     }
 
     if (signupForm) {
+        const username = wireUsername(signupForm);
+
         signupForm.addEventListener('submit', async (event) => {
             event.preventDefault();
             if (!signupForm.reportValidity()) return;
@@ -105,9 +185,19 @@ export function initAuthForms() {
             }
 
             setMessage(signupForm, '');
+            if (username && !(await username.check())) {
+                setMessage(signupForm, 'Pick a different username.');
+                return;
+            }
+
             setBusy(signupForm, true, 'Creating account');
             try {
-                const result = await signUp(data.get('email').trim(), data.get('password'), name);
+                const result = await signUp(
+                    data.get('email').trim(),
+                    data.get('password'),
+                    name,
+                    username ? username.value() : ''
+                );
                 if (result.needsConfirmation) {
                     setMessage(
                         signupForm,

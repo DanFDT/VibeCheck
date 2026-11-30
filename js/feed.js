@@ -7,21 +7,56 @@
  * Paging is keyset based, not offset based: each page asks for posts older
  * than the oldest one already shown. With offset paging, a new post arriving
  * between two requests shifts everything down and you get a duplicate.
+ *
+ * Two shapes:
+ * - list mode (`list`): one column of full posts, each playing its song.
+ * - grid mode (`columns`): small cards in a masonry of columns. A card shows
+ *   the photo, mood and song title; tapping it opens the full post, which
+ *   is the caller's job (see sheet.js).
  */
 
 import { listPosts, deletePost, getUser } from './api.js';
 import { displayNameOf } from './session-ui.js';
 import { renderAvatar } from './account.js';
-import { registerPost, forgetPost, resetPlayer } from './player.js';
+import { registerPost, forgetPost, resetPlayer, canPlay, isSilent } from './player.js';
 import { renderSongCard } from './song-card.js';
+import { icon } from './icons.js';
+import { toast } from './toast.js';
+import { renderLikeButton } from './likes.js';
+import { copyPostLink } from './share.js';
+import { renderPostMenu } from './post-menu.js';
 
 const PAGE_SIZE = 10;
 
-export function createFeed({ list, state, more, userId = null, emptyText }) {
+export function createFeed({ list, columns, state, more, userId = null, emptyText, onPosts, windowHours = null }) {
     let oldest = null;
+
+    // With windowHours set, only posts newer than that count. The window is
+    // fixed when the feed (re)starts, so paging does not slide it along.
+    let windowStart = null;
     let done = false;
     let busy = false;
     const seen = new Set();
+
+    // Insertion order is newest first, so this doubles as the feed order.
+    const loaded = new Map();   // post id -> { post, el }
+
+    const grid = Array.isArray(columns) && columns.length > 0;
+    const targets = grid ? columns : [list];
+
+    /*
+     * Masonry without a library: each card goes into whichever column is
+     * currently shortest. This only works because a card's height is known
+     * before its photo loads, since the photo's shape is set from the
+     * stored width and height. On a tie the first column wins.
+     */
+    function shortestColumn() {
+        return targets.reduce((best, col) => (col.offsetHeight < best.offsetHeight ? col : best));
+    }
+
+    function notify() {
+        if (onPosts) onPosts([...loaded.values()].map((item) => item.post));
+    }
 
     function setState(text) {
         if (!state) return;
@@ -35,17 +70,26 @@ export function createFeed({ list, state, more, userId = null, emptyText }) {
         if (more) more.disabled = true;
 
         try {
-            const rows = await listPosts({ limit: PAGE_SIZE, before: oldest, userId });
+            const rows = await listPosts({ limit: PAGE_SIZE, before: oldest, after: windowStart, userId });
 
             if (rows.length < PAGE_SIZE) done = true;
             if (rows.length > 0) oldest = rows[rows.length - 1].created_at;
 
+            let index = 0;
             for (const post of rows) {
                 // Guard against a post arriving twice if timestamps collide.
                 if (seen.has(post.id)) continue;
                 seen.add(post.id);
-                list.appendChild(renderPost(post, { onDelete: handleDelete }));
+
+                const el = grid
+                    ? renderGridCard(post)
+                    : renderPost(post, { onDelete: (p) => handleDelete(p) });
+                // Position within this page, for the stagger-in animation.
+                el.style.setProperty('--i', String(index++));
+                shortestColumn().appendChild(el);
+                loaded.set(post.id, { post, el });
             }
+            notify();
 
             if (seen.size === 0) {
                 setState(emptyText || 'No posts yet.');
@@ -63,18 +107,27 @@ export function createFeed({ list, state, more, userId = null, emptyText }) {
         }
     }
 
-    async function handleDelete(post, card) {
+    /* Resolves true when the post is gone, false if cancelled or failed. */
+    async function handleDelete(post) {
         const ok = window.confirm('Delete this post? This cannot be undone.');
-        if (!ok) return;
+        if (!ok) return false;
         try {
             await deletePost(post.id);
+            const item = loaded.get(post.id);
+            if (item) {
+                forgetPost(item.el);
+                item.el.remove();
+            }
             seen.delete(post.id);
-            forgetPost(card);
-            card.remove();
+            loaded.delete(post.id);
             if (seen.size === 0) setState(emptyText || 'No posts yet.');
+            notify();
+            toast('Post deleted');
+            return true;
         } catch (err) {
             console.error('[vibecheck] delete failed:', err);
-            window.alert('Could not delete that post. ' + (err.message || ''));
+            toast('Could not delete that post. ' + (err.message || ''), { type: 'error' });
+            return false;
         }
     }
 
@@ -82,21 +135,170 @@ export function createFeed({ list, state, more, userId = null, emptyText }) {
 
     return {
         start() {
+            windowStart = windowHours
+                ? new Date(Date.now() - windowHours * 60 * 60 * 1000).toISOString()
+                : null;
             setState('Loading posts...');
             return loadMore();
         },
         reset() {
             resetPlayer();
-            list.replaceChildren();
+            for (const col of targets) col.replaceChildren();
             seen.clear();
+            loaded.clear();
             oldest = null;
             done = false;
+            notify();
             return this.start();
         },
+        /* Unhook from the shared Load more button before replacing this feed. */
+        destroy() {
+            if (more) more.removeEventListener('click', loadMore);
+            done = true;
+        },
+        loadMore,
+        deletePost: handleDelete,
+        getPost(id) {
+            const item = loaded.get(id);
+            return item ? item.post : null;
+        },
+        get done() { return done; },
     };
 }
 
-export function renderPost(post, { onDelete } = {}) {
+/*
+ * The small card in the grid. Deliberately not a flag on renderPost: the
+ * sheet still needs the full post, and the two would only drift apart
+ * under a pile of conditionals.
+ *
+ * The whole card is clickable through one button (the song title) whose
+ * ::after stretches over the card, so there is a single focus stop and no
+ * button nested inside another. The play button sits above that layer and
+ * only shows once this post has been opened.
+ */
+/* The mute switch shows what you hear right now. Before the first tap the
+   browser allows no sound at all, so it shows muted until then. */
+export function paintSoundButton(button) {
+    const silent = isSilent();
+    // Only redraw on a real change: swapping the icon while a finger is on
+    // it makes the browser drop the tap.
+    if (button.dataset.silent === String(silent)) return;
+    button.dataset.silent = String(silent);
+    button.replaceChildren(icon(silent ? 'muted' : 'volume', 14));
+    button.setAttribute('aria-label', silent ? 'Turn sound on' : 'Mute');
+    button.setAttribute('aria-pressed', String(silent));
+}
+
+export function renderGridCard(post) {
+    const photos = normalisePhotos(post);
+    const song = post.song || {};
+    const title = song.title || 'Untitled';
+    const author = post.profiles ? post.profiles.display_name : 'Someone';
+
+    const tile = document.createElement('li');
+    tile.className = `tile tile--${post.mood}`;
+    tile.dataset.postId = post.id;
+    tile.dataset.userId = post.user_id;
+    tile.dataset.songTitle = title;
+
+    // --- photo ---
+    const media = document.createElement('div');
+    media.className = 'tile__media';
+
+    const img = document.createElement('img');
+    img.className = 'tile__photo';
+    img.src = photos[0] ? photos[0].url : '';
+    img.alt = post.caption ? post.caption : 'A posted photo';
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.style.aspectRatio = String(postRatio(photos));
+    if (!photos[0] || !photos[0].w) measureAndFit(img);
+    media.appendChild(img);
+
+    if (photos.length > 1) {
+        const count = document.createElement('span');
+        count.className = 'tile__count';
+        count.textContent = `1/${photos.length}`;
+        count.setAttribute('aria-label', `${photos.length} photos`);
+        media.appendChild(count);
+    }
+
+    // The song plays on its own while this card fills the screen. The
+    // card carries the hidden player, a mute switch for the whole feed,
+    // and a line showing how far into the song it is.
+    if (canPlay(song)) {
+        const sound = document.createElement('button');
+        sound.type = 'button';
+        sound.className = 'tile__sound';
+        sound.dataset.tileSound = '';
+        paintSoundButton(sound);
+
+        const progress = document.createElement('span');
+        progress.className = 'tile__progress';
+        progress.setAttribute('aria-hidden', 'true');
+        progress.appendChild(document.createElement('span'));
+
+        const embed = document.createElement('div');
+        embed.className = 'song-embed';
+        const slot = document.createElement('div');
+        embed.appendChild(slot);
+
+        media.append(sound, progress, embed);
+
+        registerPost(tile, slot, song, (state, detail) => {
+            tile.classList.toggle('is-current', state === 'playing' || state === 'loading');
+            if (detail && detail.duration > 0) {
+                const fraction = Math.min(1, Math.max(0, detail.position / detail.duration));
+                tile.style.setProperty('--progress', String(fraction));
+            }
+        });
+    }
+
+    // --- text ---
+    const body = document.createElement('div');
+    body.className = 'tile__body';
+
+    const meta = document.createElement('span');
+    meta.className = 'tile__meta';
+
+    const dot = document.createElement('span');
+    dot.className = 'tile__dot';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const mood = document.createElement('span');
+    mood.className = 'tile__mood';
+    mood.textContent = formatMood(post.mood);
+
+    const when = document.createElement('time');
+    when.className = 'tile__time';
+    when.dateTime = post.created_at;
+    when.textContent = shortTimeAgo(post.created_at);
+    when.title = new Date(post.created_at).toLocaleString();
+
+    meta.append(dot, mood, when);
+
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'tile__open';
+    open.dataset.tileOpen = '';
+    open.textContent = title;
+    open.setAttribute('aria-label', `${title}, posted by ${author}. Open post`);
+
+    const who = document.createElement('span');
+    who.className = 'tile__who';
+    who.textContent = author;
+
+    // Name on the left, likes on the right.
+    const foot = document.createElement('div');
+    foot.className = 'tile__foot';
+    foot.append(who, renderLikeButton(post.id, { size: 16 }));
+
+    body.append(meta, open, foot);
+    tile.append(media, body);
+    return tile;
+}
+
+export function renderPost(post, { onDelete, onPlayState } = {}) {
     const card = document.createElement('li');
     card.className = 'post-card';
     card.dataset.postId = post.id;
@@ -112,7 +314,7 @@ export function renderPost(post, { onDelete } = {}) {
     meta.className = 'post-meta';
 
     const authorName = post.profiles ? post.profiles.display_name : 'Someone';
-    const avatar = renderAvatar(authorName, post.user_id);
+    const avatar = renderAvatar(authorName, post.user_id, post.profiles ? post.profiles.avatar_url : null);
 
     const who = document.createElement('span');
     who.className = 'post-author';
@@ -130,6 +332,12 @@ export function renderPost(post, { onDelete } = {}) {
 
     meta.append(avatar, who, when, mood);
 
+    // --- like, under the photo ---
+    const actions = document.createElement('div');
+    actions.className = 'post-actions';
+    actions.append(renderLikeButton(post.id, { size: 22 }));
+    body.appendChild(actions);
+
     // --- caption ---
     if (post.caption) {
         const caption = document.createElement('p');
@@ -144,16 +352,14 @@ export function renderPost(post, { onDelete } = {}) {
     body.appendChild(songBox);
 
 
-    // --- delete, only on your own posts ---
+    // --- the three dots, at the end of the top row ---
+    // Copy link for everyone; Delete only on your own posts.
+    const menuItems = [{ label: 'Copy link', icon: 'link', run: () => copyPostLink(post) }];
     const me = getUser();
     if (me && me.id === post.user_id && onDelete) {
-        const del = document.createElement('button');
-        del.type = 'button';
-        del.className = 'post-delete';
-        del.textContent = 'Delete';
-        del.addEventListener('click', () => onDelete(post, card));
-        body.appendChild(del);
+        menuItems.push({ label: 'Delete', icon: 'trash', danger: true, run: () => onDelete(post, card) });
     }
+    meta.appendChild(renderPostMenu(menuItems));
 
     // who -> photo -> caption and song. The photo is the subject, so it
     // gets the full width of the card with nothing competing beside it.
@@ -161,8 +367,16 @@ export function renderPost(post, { onDelete } = {}) {
 
     // Hand the card to the scroll-driven player. The embed host lives
     // inside the song box, so there is no separate player element.
-    if (song.spotify) {
-        registerPost(card, songBox.embedHost, song.spotify, songBox.setPlayState);
+    // onPlayState lets a second view (the grid card behind the sheet)
+    // mirror the same playback without a second player.
+    if (canPlay(song)) {
+        const onState = onPlayState
+            ? (state, detail) => { songBox.setPlayState(state, detail); onPlayState(state, detail); }
+            : songBox.setPlayState;
+        // An opened post has its own play button and no mute switch, and
+        // opening it is asking to hear it, so the feed's mute does not
+        // reach it.
+        registerPost(card, songBox.embedHost, song, onState, { follow: false, ignoreMute: true });
     }
 
     return card;
@@ -182,6 +396,40 @@ const DEFAULT_RATIO = 4 / 5;
  * Posts store photos as a JSON array. Entries are { url, w, h }, but older
  * rows hold a bare URL string, so accept both rather than render nothing.
  */
+/*
+ * Posts made before photo sizes were saved have photos with no w and h,
+ * so their frame starts at a guessed tall shape and jumps once the photo
+ * loads. This loads each such photo, reads its size, and returns a copy
+ * of the post with the sizes filled in. The download is not wasted: the
+ * browser keeps the photo, so the post then shows instantly. Gives up on
+ * a photo after a few seconds rather than hold anything up forever.
+ */
+const measured = new Map();   // photo url -> { w, h }
+
+function measureUrl(url) {
+    if (measured.has(url)) return measured.get(url);
+    const job = new Promise((resolve) => {
+        const probe = new Image();
+        const done = (size) => { clearTimeout(timer); resolve(size); };
+        const timer = setTimeout(() => done({ w: 0, h: 0 }), 4000);
+        probe.onload = () => done({ w: probe.naturalWidth, h: probe.naturalHeight });
+        probe.onerror = () => done({ w: 0, h: 0 });
+        probe.src = url;
+    });
+    measured.set(url, job);
+    return job;
+}
+
+export async function withPhotoSizes(post) {
+    const photos = normalisePhotos(post);
+    if (photos.every((photo) => photo.w)) return post;
+    const sizes = await Promise.all(photos.map((photo) => (photo.w ? photo : measureUrl(photo.url))));
+    return {
+        ...post,
+        photos: photos.map((photo, i) => ({ url: photo.url, w: sizes[i].w, h: sizes[i].h })),
+    };
+}
+
 function normalisePhotos(post) {
     const raw = Array.isArray(post.photos) && post.photos.length > 0
         ? post.photos
@@ -210,7 +458,7 @@ function postRatio(photos) {
  * CSS scroll-snap does the swiping and the keyboard scrolling natively, so
  * the JS here only keeps the dots in step with where you are.
  */
-function renderGallery(photos, caption) {
+export function renderGallery(photos, caption) {
     const alt = caption ? caption : 'A posted photo';
     const ratio = postRatio(photos);
 
@@ -402,6 +650,26 @@ export function timeAgo(iso) {
         value /= size;
     }
     return '';
+}
+
+/*
+ * The compact form the grid has room for: "now", "5m", "3h", "2d", "4w".
+ * Plain arithmetic on milliseconds, since Intl has no narrow style that
+ * drops the word "ago".
+ */
+export function shortTimeAgo(iso) {
+    const then = new Date(iso).getTime();
+    if (Number.isNaN(then)) return '';
+
+    const minutes = Math.floor(Math.max(0, Date.now() - then) / 60000);
+    if (minutes < 1) return 'now';
+    if (minutes < 60) return `${minutes}m`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours}h`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `${days}d`;
+    if (days < 365) return `${Math.floor(days / 7)}w`;
+    return `${Math.floor(days / 365)}y`;
 }
 
 export function formatMood(key) {

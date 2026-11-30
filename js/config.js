@@ -15,6 +15,16 @@
 export const SUPABASE_URL = 'https://vdeuhwylfvvlllwmatua.supabase.co';
 export const SUPABASE_ANON_KEY = 'sb_publishable_VaeJ4felYGDEloAzXG13Sw_Vupu7Kqt';
 
+/*
+ * How long a post stays on the feed, in hours. After that it lives on in
+ * its author's calendar only. The app is built around 24: the feed is the
+ * mood of today.
+ *
+ * Set to null to keep every post on the feed. That is the setting for the
+ * project showcase, so the feed is not empty on a day nobody posted.
+ */
+export const FEED_WINDOW_HOURS = null;
+
 // The pages check this so they can show a clear setup message instead of
 // failing with a confusing network error when the values are still blank.
 export function isConfigured() {

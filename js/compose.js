@@ -1,36 +1,43 @@
 /*
  * compose.js
  *
- * Handles photo selection on compose.html through four input surfaces:
- * file input change, drag and drop, clipboard paste, and keyboard activation
- * of the file picker (via the native label + input relationship).
+ * The New post page, kept to three steps on one screen:
  *
- * After a valid image is received, replaces the upload form with a preview
- * and an "Analyze this" button. Clicking Analyze loads the SigLIP model with
- * a progress bar; inference will land in the next module.
+ *   1. a photo: the camera on a phone, the gallery or a file picker, drag
+ *      and drop, or paste
+ *   2. a song: the mood model reads the photo on its own and suggests
+ *      songs, or you search the whole list by title or artist
+ *   3. an optional caption, then Post
+ *
+ * Nothing waits on a button press that has only one sensible answer, so
+ * picking a photo starts the mood read straight away.
  */
 
 import { loadModel, onModelProgress, isModelReady } from './model.js';
 import { recommend, loadSongs, PAGE_SIZE } from './recommend.js';
-import { initSessionUi } from './session-ui.js';
+import { initPage, onUserChange } from './page.js';
 import { isSignedIn, uploadPhotos, createPost, isConfigured } from './api.js';
 import { renderSongCard } from './song-card.js';
+import { renderGallery } from './feed.js';
+import { createCamera } from './camera.js';
+import { searchItunes, findPreview } from './itunes.js';
+import { setIcon } from './icons.js';
+import { registerPost, forgetPost } from './player.js';
+import { resizeImage } from './resize.js';
+import { flashToast } from './toast.js';
+import { FEED_WINDOW_HOURS } from './config.js';
 
-initSessionUi();
+// The same top bar, tab bar and sign in dialog as the feed.
+initPage();
 
-// Nothing below is worth doing for a signed out visitor: they cannot post,
-// and the model is a ~100 MB download. The page shows them a sign in
-// prompt instead, handled by the data-auth attributes in the HTML.
-if (!isSignedIn()) {
-    console.info('[vibecheck] signed out, skipping model preload');
-}
+// Signing in or out here changes everything this page can do, including
+// whether the ~100 MB model is worth loading, so start the page over.
+onUserChange(() => window.location.reload());
 
 // Seven moods matching the --mood-* CSS tokens, each with several prompts.
 // SigLIP is trained on web alt-text, so it scores literal descriptions of
 // what is visible in the frame far higher than abstract mood words. Each
-// mood gets prompts for both people and scenes, because one mood has to
-// cover a crying face and an empty rainy street alike.
-// Each mood needs prompts for the three shapes a real upload takes: one face
+// mood needs prompts for the three shapes a real upload takes: one face
 // close up (a selfie), a group or scene with people in it, and a photo with
 // no people at all. Missing any one of those makes the mood unreachable for
 // a whole category of photo.
@@ -50,10 +57,8 @@ const MOOD_PROMPTS = {
 //
 // Measured on the sample set: real matches run from 7.0e-4 (the weakest) up
 // to 7.7e-1, while random noise tops out at 2.1e-4 and a page of text at
-// 4.9e-5. The gap is narrow, and a flat grey image still clears it by
-// matching the "grey rainy gloomy" prompt, so treat this as a guard against
-// obvious nonsense rather than a real confidence measure. Worth re-tuning
-// once there are more everyday photos to test against.
+// 4.9e-5. Treat it as a guard against obvious nonsense rather than a real
+// confidence measure.
 const CONFIDENCE_FLOOR = 3e-4;
 
 // One flat list goes to the model; the Map takes each prompt back to its mood.
@@ -62,15 +67,15 @@ const PROMPT_TO_MOOD = new Map(
     Object.entries(MOOD_PROMPTS).flatMap(([mood, prompts]) => prompts.map((prompt) => [prompt, mood]))
 );
 
-// Preload the model on page open so the download runs while the user is
-// still reading the hero. The call is idempotent; the Analyze click later
-// awaits this same promise.
+// Preload the model and the song list on page open, so both are usually
+// ready by the time a photo has been picked. Signed out visitors cannot
+// post, so they skip the ~100 MB download.
 const topLoader = isSignedIn() ? createTopLoader() : null;
 if (topLoader) {
     onModelProgress((event) => {
         if (!event) return;
         if (event.status === 'progress' && typeof event.progress === 'number') {
-            topLoader.update(`Preparing the mood model... ${Math.round(event.progress)}%`, event.progress);
+            topLoader.update(event.progress);
         } else if (event.status === 'ready' || event.status === 'done') {
             topLoader.done();
         }
@@ -79,150 +84,113 @@ if (topLoader) {
         console.warn('[vibecheck] model preload failed:', err);
         topLoader.fail();
     });
-
-    // The song list is small next to the model, so fetch it up front too and
-    // let the analysis step find it already cached.
     loadSongs().catch((err) => {
         console.warn('[vibecheck] song list preload failed:', err);
     });
 }
 
+/* A thin bar along the top edge while the model downloads. No words: the
+   mood line under the photo says what is happening when it matters. */
 function createTopLoader() {
     const wrap = document.createElement('div');
     wrap.className = 'top-loader';
-    wrap.innerHTML = `
-        <div class="top-loader__bar"></div>
-        <p class="top-loader__label caption">Preparing the mood model</p>
-    `;
+    wrap.setAttribute('aria-hidden', 'true');
+    const bar = document.createElement('div');
+    bar.className = 'top-loader__bar';
+    wrap.appendChild(bar);
     document.body.prepend(wrap);
-    const bar = wrap.querySelector('.top-loader__bar');
-    const label = wrap.querySelector('.top-loader__label');
     let hideTimer = null;
     return {
-        update(text, pct) {
-            label.textContent = text;
+        update(pct) {
             bar.style.width = pct + '%';
         },
         done() {
-            label.textContent = 'Mood model ready';
             bar.style.width = '100%';
             clearTimeout(hideTimer);
-            hideTimer = setTimeout(() => wrap.classList.add('is-hidden'), 1200);
+            hideTimer = setTimeout(() => wrap.classList.add('is-hidden'), 600);
         },
         fail() {
-            label.textContent = 'Model could not load, Analyze will retry';
             wrap.classList.add('is-failed');
-        }
+        },
     };
 }
 
+// ---- the page's elements ----
+
+const pickForm = document.querySelector('[data-pick]');
 const fileInput = document.querySelector('#photo');
-const uploadForm = document.querySelector('.upload');
-const hero = document.querySelector('.hero');
+const cameraInput = document.querySelector('[data-camera-input]');
+const flow = document.querySelector('[data-flow]');
+const flowGallery = document.querySelector('[data-flow-gallery]');
+const moodLine = document.querySelector('[data-flow-mood]');
+const searchInput = document.querySelector('[data-song-search]');
+const songList = document.querySelector('[data-song-list]');
+const songEmpty = document.querySelector('[data-song-empty]');
+const songMore = document.querySelector('[data-song-more]');
+const postForm = document.querySelector('[data-post-form]');
+const captionInput = postForm.querySelector('textarea');
+const submitButton = document.querySelector('[data-post-submit]');
+const postStatus = document.querySelector('[data-post-status]');
 
-let currentFile = null;        // the first photo: the one the mood is read from
-let currentFiles = [];         // every photo in the post, in order
-let currentPreviewUrl = null;
-let extraPreviewUrls = [];
-let dragDepth = 0;
+const MAX_PHOTOS = 10;
+const SEARCH_LIMIT = 8;
 
-// The post being composed: which mood was detected and which song the user
-// settled on. Both are needed before the post form will submit.
-let chosenMood = null;
-let chosenMoodScore = null;
+// ---- what is being composed ----
+
+let photos = [];              // the picked files, in order; the mood is read from the first
+let previewUrls = [];         // object URLs for those files, same order
+let photoMood = null;         // the mood the model read, or null if it was unsure
+let photoMoodScore = null;
+let moodGuess = 'calm';      // the closest mood even when the model was unsure
 let chosenSong = null;
+let chosenSongMood = null;    // the mood the chosen song is filed under
+let suggestions = [];         // the recommended queue for this photo
+let suggestionsShown = 0;
+let readToken = 0;            // bumps on every new photo, so a slow read of an old one is ignored
+
+/* ---- step 1: the photo ---- */
+
+// A phone (coarse pointer) gets a Camera button, and its picker is the
+// gallery. A computer gets an Upload button plus drag and drop.
+const isPhone = window.matchMedia('(pointer: coarse)').matches;
+const cameraOption = document.querySelector('[data-camera-option]');
+const pickLabel = document.querySelector('[data-pick-label]');
+cameraOption.hidden = !isPhone;
+pickLabel.textContent = isPhone ? 'Gallery' : 'Upload';
+document.querySelector('[data-drop-hint]').hidden = isPhone;
+
+/*
+ * On a phone, open the camera right where the photo goes, so a picture can
+ * be taken straight away. Below it, one tap opens the gallery: a website
+ * is never allowed to open someone's photos by itself. If the camera does
+ * not start (no permission, no camera), the Camera and Gallery buttons
+ * above are what stays.
+ */
+const camera = createCamera({
+    box: document.querySelector('[data-camera]'),
+    video: document.querySelector('[data-camera-view]'),
+    shutter: document.querySelector('[data-camera-shutter]'),
+    flip: document.querySelector('[data-camera-flip]'),
+    onPhoto: (file) => handleFiles([file]),
+});
+
+async function openCamera() {
+    if (!isPhone || !isSignedIn()) return;
+    const live = await camera.start();
+    if (!live) return;
+    // The viewfinder takes the camera button's place; the gallery becomes
+    // a slim bar under it.
+    cameraOption.hidden = true;
+    pickForm.classList.add('has-camera');
+    pickLabel.textContent = 'Choose from gallery';
+}
+
+openCamera();
+
 
 function isImage(file) {
     return file && typeof file.type === 'string' && file.type.startsWith('image/');
 }
-
-function clearError() {
-    const existing = hero.querySelector('.upload-error');
-    if (existing) existing.remove();
-}
-
-function showError(message) {
-    clearError();
-    const p = document.createElement('p');
-    p.className = 'upload-error';
-    p.textContent = message;
-    hero.appendChild(p);
-}
-
-function renderPreview(file, url) {
-    const img = document.createElement('img');
-    img.src = url;
-    img.alt = 'Your photo';
-    img.className = 'preview-image';
-
-    const meta = document.createElement('p');
-    meta.className = 'preview-meta caption';
-    const totalKb = Math.round(currentFiles.reduce((sum, f) => sum + f.size, 0) / 1024);
-    meta.textContent = currentFiles.length > 1
-        ? `${currentFiles.length} photos, ${totalKb} KB. The mood is read from the first one.`
-        : `${file.name}, ${totalKb} KB`;
-
-    const analyze = document.createElement('button');
-    analyze.type = 'button';
-    analyze.className = 'upload-button';
-    analyze.textContent = 'Analyze this';
-    analyze.addEventListener('click', onAnalyzeClick);
-
-    const change = document.createElement('button');
-    change.type = 'button';
-    change.className = 'preview-change';
-    change.textContent = 'Choose a different photo';
-    change.addEventListener('click', resetToUpload);
-
-    const status = document.createElement('div');
-    status.className = 'analyze-status';
-    status.hidden = true;
-    status.innerHTML = `
-        <p class="analyze-status__label caption">Preparing model</p>
-        <div class="analyze-status__track"><div class="analyze-status__bar"></div></div>
-    `;
-
-    const wrap = document.createElement('div');
-    wrap.className = 'preview';
-    wrap.append(img);
-
-    if (extraPreviewUrls.length > 0) {
-        const strip = document.createElement('div');
-        strip.className = 'preview-strip';
-        for (const url of extraPreviewUrls) {
-            const thumb = document.createElement('img');
-            thumb.className = 'preview-thumb';
-            thumb.src = url;
-            thumb.alt = '';
-            strip.appendChild(thumb);
-        }
-        wrap.appendChild(strip);
-    }
-
-    wrap.append(meta, analyze, change, status);
-
-    if (uploadForm) uploadForm.hidden = true;
-    clearError();
-
-    const existing = hero.querySelector('.preview');
-    if (existing) existing.replaceWith(wrap);
-    else hero.appendChild(wrap);
-}
-
-function resetToUpload() {
-    const preview = hero.querySelector('.preview');
-    if (preview) preview.remove();
-    if (uploadForm) uploadForm.hidden = false;
-    releasePreviews();
-    currentFile = null;
-    currentFiles = [];
-    chosenMood = null;
-    chosenMoodScore = null;
-    chosenSong = null;
-    fileInput.value = '';
-}
-
-const MAX_PHOTOS = 10;
 
 function handleFiles(files) {
     // Drag-drop and paste listen on window, so they fire even on the signed
@@ -230,115 +198,100 @@ function handleFiles(files) {
     if (!isSignedIn()) return;
 
     const images = (files || []).filter(isImage);
-    if (images.length === 0) {
-        if (files && files.length > 0) {
-            showError('Those files are not images. Try JPG, PNG, or HEIC.');
-        }
-        return;
-    }
+    if (images.length === 0) return;
 
-    let chosen = images;
-    if (chosen.length > MAX_PHOTOS) {
-        chosen = chosen.slice(0, MAX_PHOTOS);
-        showError(`A post can hold ${MAX_PHOTOS} photos, so the rest were left out.`);
-    }
-
+    camera.stop();
     releasePreviews();
-    currentFiles = chosen;
-    currentFile = chosen[0];
-    currentPreviewUrl = URL.createObjectURL(chosen[0]);
-    extraPreviewUrls = chosen.slice(1).map((f) => URL.createObjectURL(f));
+    photos = images.slice(0, MAX_PHOTOS);
+    previewUrls = photos.map((file) => URL.createObjectURL(file));
 
-    // New photos mean the previous mood and song no longer apply.
-    chosenMood = null;
-    chosenMoodScore = null;
-    chosenSong = null;
-    renderPreview(chosen[0], currentPreviewUrl);
+    showPhotos();
+    readMood();
 }
 
 /*
- * Reads a file's pixel dimensions. The feed stores these with the post so
- * it can reserve the right shaped box before the photo arrives, instead of
- * everything jumping down the page as images load.
+ * Every picked photo, in the same gallery the feed uses: swipe or drag
+ * between them, with dots and a 1/3 counter. Measuring the photos first
+ * gives the gallery the post's real shape from the start, instead of a
+ * jump once the first photo loads.
  */
-function readImageSize(url) {
-    return new Promise((resolve) => {
-        const probe = new Image();
-        probe.onload = () => resolve({ w: probe.naturalWidth, h: probe.naturalHeight });
-        probe.onerror = () => resolve({ w: 0, h: 0 });
-        probe.src = url;
-    });
+async function showPhotos() {
+    const urls = previewUrls;
+    const sizes = await Promise.all(urls.map(readImageSize));
+    if (urls !== previewUrls) return;   // newer photos were picked meanwhile
+
+    const gallery = renderGallery(urls.map((url, i) => ({ url, ...sizes[i] })), 'Your photo');
+    flowGallery.replaceChildren(gallery);
+
+    pickForm.hidden = true;
+    flow.hidden = false;
+    postStatus.hidden = true;
 }
 
 function releasePreviews() {
-    if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
-    for (const url of extraPreviewUrls) URL.revokeObjectURL(url);
-    currentPreviewUrl = null;
-    extraPreviewUrls = [];
+    for (const url of previewUrls) URL.revokeObjectURL(url);
+    previewUrls = [];
 }
 
-async function onAnalyzeClick(event) {
-    const button = event.currentTarget;
-    const preview = hero.querySelector('.preview');
-    if (!preview || !currentFile) return;
+function startOver() {
+    readToken += 1;
+    releasePreviews();
+    flowGallery.replaceChildren();
+    photos = [];
+    photoMood = null;
+    photoMoodScore = null;
+    moodGuess = 'calm';
+    suggestions = [];
+    chooseSong(null, null);
+    searchInput.value = '';
+    showItems([]);
+    fileInput.value = '';
+    if (cameraInput) cameraInput.value = '';
+    flow.hidden = true;
+    pickForm.hidden = false;
+    openCamera();
+}
 
-    const status = preview.querySelector('.analyze-status');
-    const label = status.querySelector('.analyze-status__label');
-    const bar = status.querySelector('.analyze-status__bar');
+/* ---- step 2: the mood, then the songs ---- */
 
-    button.disabled = true;
-    button.textContent = 'Loading model';
-    status.hidden = false;
-    clearError();
+function setMood(text, kind = '') {
+    moodLine.className = 'flow__mood' + (kind ? ` flow__mood--${kind}` : '');
+    moodLine.textContent = text;
+}
 
-    // If the preload already finished, this returns immediately. If still
-    // downloading, the shared progress handler updates both the top bar
-    // and this inline status.
-    if (isModelReady()) {
-        label.textContent = 'Model ready';
-        bar.style.width = '100%';
-    }
+function showMoodChip(mood) {
+    moodLine.className = 'flow__mood';
+    const chip = document.createElement('span');
+    chip.className = `mood-chip mood-chip--${mood}`;
+    chip.textContent = formatMood(mood);
+    moodLine.replaceChildren(chip);
+}
 
+async function readMood() {
+    const token = ++readToken;
+    photoMood = null;
+    photoMoodScore = null;
+    moodGuess = 'calm';
+    suggestions = [];
+    chooseSong(null, null);
+    renderSongs();
+
+    setMood('Reading the mood...', 'busy');
     const unsubscribe = onModelProgress((e) => {
+        if (token !== readToken || isModelReady()) return;
         if (e && e.status === 'progress' && typeof e.progress === 'number') {
-            label.textContent = `Downloading ${e.file} (${Math.round(e.progress)}%)`;
-            bar.style.width = Math.round(e.progress) + '%';
-        } else if (e && e.status === 'ready') {
-            label.textContent = 'Model ready';
-            bar.style.width = '100%';
+            setMood(`Getting ready... ${Math.round(e.progress)}%`, 'busy');
         }
     });
 
     try {
-        await loadModel();
-        unsubscribe();
-        label.textContent = 'Model ready';
-        bar.style.width = '100%';
-        button.disabled = false;
-        button.textContent = 'Run analysis';
-        button.removeEventListener('click', onAnalyzeClick);
-        button.addEventListener('click', onRunAnalysisClick);
-    } catch (err) {
-        unsubscribe();
-        console.error('[vibecheck] model load failed:', err);
-        showError(err.message || 'The model could not load. Try again.');
-        status.hidden = true;
-        button.disabled = false;
-        button.textContent = 'Analyze this';
-    }
-}
-
-async function onRunAnalysisClick(event) {
-    const button = event.currentTarget;
-    if (!currentPreviewUrl) return;
-
-    button.disabled = true;
-    button.textContent = 'Reading the photo';
-    clearError();
-
-    try {
         const classifier = await loadModel();
-        const raw = await classifier(currentPreviewUrl, MOOD_LABELS);
+        unsubscribe();
+        if (token !== readToken) return;
+        setMood('Reading the mood...', 'busy');
+
+        const raw = await classifier(previewUrls[0], MOOD_LABELS);
+        if (token !== readToken) return;
 
         // SigLIP scores every prompt on its own with a sigmoid, so the scores
         // do not add up to 1. A mood takes the score of its strongest prompt;
@@ -353,326 +306,252 @@ async function onRunAnalysisClick(event) {
         const scored = [...best]
             .map(([mood, score]) => ({ mood, score }))
             .sort((a, b) => b.score - a.score);
-
         console.log('[vibecheck] mood scores:', scored);
-        renderMoodResults(scored);
-        chosenMood = scored[0].score >= CONFIDENCE_FLOOR ? scored[0].mood : null;
-        chosenMoodScore = scored[0].score;
+        moodGuess = scored[0].mood;
 
-        // Recommending from scores this low would be picking songs off noise,
-        // which is the whole bug this floor exists to stop.
+        // Recommending from scores this low would be picking songs off
+        // noise. Searching still works, and the song decides the mood.
         if (scored[0].score < CONFIDENCE_FLOOR) {
-            console.warn('[vibecheck] below confidence floor, no songs:', scored[0]);
-            button.disabled = false;
-            button.textContent = 'Analyze again';
+            setMood('Could not read a mood. Search for a song.', 'unsure');
             return;
         }
 
-        button.textContent = 'Finding songs';
-        try {
-            const queue = await recommend(scored);
-            console.log('[vibecheck] queue of', queue.length, 'songs:', queue);
-            renderSongs(queue);
-        } catch (songErr) {
-            // A missing song list should not throw away a good mood read.
-            console.error('[vibecheck] song lookup failed:', songErr);
-            showError('Found the mood, but the song list could not load.');
-        }
+        photoMood = scored[0].mood;
+        photoMoodScore = scored[0].score;
+        showMoodChip(photoMood);
 
-        button.disabled = false;
-        button.textContent = 'Analyze again';
+        suggestions = await recommend(scored);
+        if (token !== readToken) return;
+        suggestionsShown = 0;
+        renderSongs();
     } catch (err) {
-        console.error('[vibecheck] inference failed:', err);
-        showError(err.message || 'The analysis failed. Try again.');
-        button.disabled = false;
-        button.textContent = 'Run analysis';
+        unsubscribe();
+        if (token !== readToken) return;
+        console.error('[vibecheck] mood read failed:', err);
+        setMood('Could not read a mood. Search for a song.', 'unsure');
     }
-}
-
-function renderMoodResults(scored) {
-    const preview = hero.querySelector('.preview');
-    if (!preview) return;
-
-    const existing = preview.querySelector('.mood-results');
-    if (existing) existing.remove();
-
-    const top = scored[0];
-    const totalPct = scored.reduce((acc, s) => acc + s.score, 0) || 1;
-    const confident = top.score >= CONFIDENCE_FLOOR;
-
-    const container = document.createElement('div');
-    container.className = 'mood-results';
-    if (!confident) container.classList.add('mood-results--unsure');
-
-    const headline = document.createElement('h2');
-    headline.className = 'mood-top';
-    headline.textContent = confident ? formatMood(top.mood) + '.' : 'Not sure.';
-
-    if (!confident) {
-        const note = document.createElement('p');
-        note.className = 'mood-note';
-        note.textContent = 'This photo does not look strongly like any of the seven moods. The ranking below is weak, so no songs were picked.';
-        container.appendChild(headline);
-        container.appendChild(note);
-    }
-
-    const list = document.createElement('ol');
-    list.className = 'mood-ranked';
-    for (const item of scored) {
-        const li = document.createElement('li');
-        const swatch = document.createElement('span');
-        swatch.className = `mood-swatch mood-swatch--${item.mood}`;
-        const name = document.createElement('span');
-        name.className = 'mood-name';
-        name.textContent = formatMood(item.mood);
-        const score = document.createElement('span');
-        score.className = 'mood-score caption';
-        score.textContent = Math.round((item.score / totalPct) * 100) + '%';
-        li.append(swatch, name, score);
-        list.appendChild(li);
-    }
-
-    // The headline is already in place when the read was weak.
-    if (confident) container.appendChild(headline);
-    container.appendChild(list);
-    preview.appendChild(container);
-
-    // The results land below the fold on most screens, so without this the
-    // page looks unchanged and the click feels like it did nothing.
-    const motionOk = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    container.scrollIntoView({ behavior: motionOk ? 'smooth' : 'auto', block: 'center' });
-}
-
-function renderSongs(queue) {
-    const preview = hero.querySelector('.preview');
-    if (!preview) return;
-
-    const existing = preview.querySelector('.result-songs');
-    if (existing) existing.remove();
-    if (queue.length === 0) return;
-
-    const section = document.createElement('section');
-    section.className = 'result-songs';
-
-    const heading = document.createElement('h3');
-    heading.className = 'songs-heading';
-    heading.textContent = 'Songs that match';
-
-    const list = document.createElement('ol');
-    list.className = 'song-list';
-
-    const more = document.createElement('button');
-    more.type = 'button';
-    more.className = 'songs-more';
-
-    // The reason line is written once per mood. Repeating the same percentage
-    // on every card from the same mood reads like a glitch.
-    const topMood = queue[0].mood;
-    const explained = new Set();
-    let shown = 0;
-
-    function showMore() {
-        const next = queue.slice(shown, shown + PAGE_SIZE);
-        appendCards(list, next, topMood, explained);
-        shown += next.length;
-
-        const left = queue.length - shown;
-        if (left <= 0) {
-            more.hidden = true;
-        } else {
-            more.textContent = `Show ${Math.min(PAGE_SIZE, left)} more`;
-        }
-    }
-
-    more.addEventListener('click', () => {
-        const before = list.lastElementChild;
-        showMore();
-        // Put the first newly added card in view rather than jumping to the
-        // bottom, so the page follows the click instead of outrunning it.
-        const firstNew = before ? before.nextElementSibling : list.firstElementChild;
-        if (firstNew) firstNew.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-
-    // Mount before filling: showMore can trigger the post form, which also
-    // appends to the preview, so the songs must already be in place or the
-    // form lands above them.
-    section.append(heading, list, more);
-    preview.appendChild(section);
-
-    showMore();
-}
-
-function appendCards(list, picks, topMood, explained) {
-    picks.forEach(({ song, mood, share }) => {
-        const card = document.createElement('li');
-        card.className = 'song-card';
-
-        // Same component the feed uses, minus the play button: on compose
-        // the job is choosing a song, not listening to it.
-        const box = renderSongCard(song, mood);
-        card.appendChild(box);
-
-        const why = document.createElement('p');
-        why.className = 'song-why caption';
-        const pct = Math.round(share * 100);
-        if (!explained.has(mood)) {
-            explained.add(mood);
-            why.textContent = mood === topMood
-                ? `Your photo read ${formatMood(mood)} (${pct}%).`
-                : `It also picked up ${formatMood(mood)} (${pct}%).`;
-        } else {
-            why.textContent = `Another ${formatMood(mood).toLowerCase()} track.`;
-        }
-        card.appendChild(why);
-
-        const choose = document.createElement('button');
-        choose.type = 'button';
-        choose.className = 'song-choose';
-        choose.textContent = 'Use this';
-        choose.addEventListener('click', () => selectSong(song, mood, card));
-        card.appendChild(choose);
-
-        list.appendChild(card);
-
-        // Auto-select the first song so the common case is one click: the
-        // top match is usually what people want anyway.
-        if (!chosenSong) selectSong(song, mood, card);
-    });
-}
-
-function selectSong(song, mood, card) {
-    chosenSong = song;
-    chosenMood = mood;
-
-    // Scope to the list, not the document: on the first render the cards
-    // are built before the section is attached, so a document query finds
-    // nothing and the chosen card never gets marked.
-    const scope = card.closest('.song-list') || document;
-    for (const other of scope.querySelectorAll('.song-card')) {
-        const isChosen = other === card;
-        other.classList.toggle('is-chosen', isChosen);
-        const button = other.querySelector('.song-choose');
-        if (button) button.textContent = isChosen ? 'Chosen' : 'Use this';
-    }
-    renderPostForm();
 }
 
 /*
- * The caption + Post step. Appears once a song is chosen and stays put
- * while the user swaps songs, so switching song does not wipe a caption
- * they already typed.
+ * The song list shows one of two things: the suggestions for this photo,
+ * or, while something is typed in the search box, the search results.
  */
-function renderPostForm() {
-    const preview = hero.querySelector('.preview');
-    if (!preview) return;
-
-    let form = preview.querySelector('.post-form');
-    if (form) {
-        updatePostSummary(form);
+function renderSongs() {
+    const query = searchInput.value.trim();
+    if (query) {
+        renderSearch(query);
         return;
     }
 
-    form = document.createElement('form');
-    form.className = 'post-form';
+    searchToken += 1;   // a search still in flight should not land now
+    songMore.hidden = true;
+    songEmpty.hidden = true;
+    if (suggestions.length === 0) {
+        showItems([]);
+        return;
+    }
 
-    const heading = document.createElement('h3');
-    heading.className = 'songs-heading';
-    heading.textContent = 'Add a caption';
+    suggestionsShown = Math.max(suggestionsShown, PAGE_SIZE);
+    const visible = suggestions.slice(0, suggestionsShown);
+    showItems(visible.map(({ song, mood }) => songItem(song, mood)));
+    songMore.hidden = suggestionsShown >= suggestions.length;
 
-    const label = document.createElement('label');
-    label.className = 'visually-hidden';
-    label.setAttribute('for', 'caption');
-    label.textContent = 'Caption';
-
-    const caption = document.createElement('textarea');
-    caption.id = 'caption';
-    caption.name = 'caption';
-    caption.className = 'post-caption-input';
-    caption.rows = 3;
-    caption.maxLength = 280;
-    caption.placeholder = 'Say something about this photo (optional)';
-
-    const count = document.createElement('p');
-    count.className = 'caption-count caption';
-    const updateCount = () => {
-        count.textContent = `${caption.value.length} / ${caption.maxLength}`;
-    };
-    caption.addEventListener('input', updateCount);
-    updateCount();
-
-    const summary = document.createElement('p');
-    summary.className = 'post-summary caption';
-
-    const submit = document.createElement('button');
-    submit.type = 'submit';
-    submit.className = 'upload-button';
-    submit.textContent = 'Post';
-
-    const status = document.createElement('p');
-    status.className = 'form-message';
-    status.hidden = true;
-
-    form.append(heading, label, caption, count, summary, submit, status);
-    form.addEventListener('submit', (event) => onPostSubmit(event, { caption, submit, status }));
-
-    preview.appendChild(form);
-    updatePostSummary(form);
-    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // The top suggestion is chosen for you, so the common case is: pick a
+    // photo, press Post.
+    if (!chosenSong) chooseSong(visible[0].song, visible[0].mood);
+    else pinChosen();
 }
 
-function updatePostSummary(form) {
-    const summary = form.querySelector('.post-summary');
-    if (!summary) return;
-    if (chosenSong && chosenMood) {
-        summary.textContent = `Posting as ${formatMood(chosenMood)}, with ${chosenSong.title} by ${chosenSong.artist}.`;
-    } else {
-        summary.textContent = 'Pick a song to post.';
+songMore.addEventListener('click', () => {
+    suggestionsShown += PAGE_SIZE;
+    renderSongs();
+});
+
+/* ---- searching every song ---- */
+
+/*
+ * Search goes to Apple's iTunes Search API (see itunes.js): any song, each
+ * with a 30 second preview to listen to before choosing it.
+ */
+const searchCache = new Map();   // query -> songs, so retyping costs nothing
+let searchAbort = null;
+
+async function searchSongs(query) {
+    const key = query.toLowerCase();
+    if (searchCache.has(key)) return searchCache.get(key);
+
+    // Only the newest search matters; cancel the one it replaces.
+    if (searchAbort) searchAbort.abort();
+    searchAbort = new AbortController();
+
+    const songs = await searchItunes(query, { limit: SEARCH_LIMIT, signal: searchAbort.signal });
+    searchCache.set(key, songs);
+    return songs;
+}
+
+let searchToken = 0;
+
+async function renderSearch(query) {
+    const token = ++searchToken;
+    songMore.hidden = true;
+    try {
+        const results = await searchSongs(query);
+        if (token !== searchToken) return;
+        // A searched song has no mood of its own, so it wears the photo's.
+        const mood = photoMood || moodGuess;
+        showItems(results.map((song) => songItem(song, mood)));
+        songEmpty.textContent = `No songs found for "${query}".`;
+        songEmpty.hidden = results.length > 0;
+        pinChosen();
+    } catch (err) {
+        if (err.name === 'AbortError' || token !== searchToken) return;
+        console.error('[vibecheck] song search failed:', err);
+        showItems([]);
+        pinChosen();
+        songEmpty.textContent = 'Search is not working right now. Try again in a moment.';
+        songEmpty.hidden = false;
     }
 }
 
-async function onPostSubmit(event, { caption, submit, status }) {
+// Search as you type, but only once the typing pauses for a moment.
+let searchTimer = null;
+searchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(renderSongs, 300);
+});
+searchInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && searchInput.value) {
+        event.preventDefault();
+        searchInput.value = '';
+        renderSongs();
+    }
+});
+
+/* ---- choosing a song ---- */
+
+/*
+ * Each song is built once and kept, keyed by the song object, so a song
+ * that is playing keeps playing when the list around it changes: searching
+ * moves the same element rather than throwing it away. Items that drop out
+ * of the list are handed back to the player in showItems.
+ */
+const itemsBySong = new Map();
+
+function songItem(song, mood) {
+    if (itemsBySong.has(song)) return itemsBySong.get(song);
+
+    const item = document.createElement('li');
+    item.className = 'song-card';
+    item.songRef = song;
+
+    // Passing the item as the card gives the box a play button and a
+    // progress line, the same as on the feed.
+    const box = renderSongCard(song, mood, { card: item });
+    const preview = registerPost(item, box.embedHost, song, box.setPlayState, { follow: false, ignoreMute: true });
+    if (!preview) box.classList.add('song-box--no-preview');
+
+    const pick = document.createElement('button');
+    pick.type = 'button';
+    pick.className = 'song-pick';
+    pick.setAttribute('aria-label', `Use ${song.title} by ${song.artist}`);
+    pick.addEventListener('click', () => chooseSong(song, mood));
+
+    item.append(box, pick);
+    itemsBySong.set(song, item);
+    return item;
+}
+
+/* Put these items in the list, and release the players of any that left. */
+function showItems(items) {
+    const keep = new Set(items);
+    if (chosenSong && itemsBySong.has(chosenSong)) keep.add(itemsBySong.get(chosenSong));
+    for (const [song, item] of itemsBySong) {
+        if (keep.has(item)) continue;
+        forgetPost(item);
+        itemsBySong.delete(song);
+    }
+    songList.replaceChildren(...items);
+}
+
+function chooseSong(song, mood) {
+    chosenSong = song;
+    chosenSongMood = mood;
+    submitButton.disabled = !song;
+    markChosen();
+}
+
+/* The chosen song stays at the top of whichever list is showing, so
+   searching never hides what is already picked. */
+function pinChosen() {
+    const listed = [...songList.children].some((item) => item.songRef === chosenSong);
+    if (chosenSong && !listed) songList.prepend(songItem(chosenSong, chosenSongMood));
+    markChosen();
+}
+
+// The song object is shared between suggestions and search results, so
+// identity is enough to find it in either list.
+function markChosen() {
+    for (const item of songList.children) {
+        const isChosen = !!chosenSong && item.songRef === chosenSong;
+        item.classList.toggle('is-chosen', isChosen);
+        const pick = item.querySelector('.song-pick');
+        pick.setAttribute('aria-pressed', String(isChosen));
+        setIcon(pick, isChosen ? 'check' : 'plus', 18);
+    }
+}
+
+/* ---- step 3: caption and post ---- */
+
+postForm.addEventListener('submit', async (event) => {
     event.preventDefault();
 
     const fail = (text) => {
-        status.textContent = text;
-        status.hidden = false;
-        status.classList.add('is-error');
-        status.classList.remove('is-ok');
+        postStatus.textContent = text;
+        postStatus.hidden = false;
+        postStatus.classList.add('is-error');
     };
 
     if (!isConfigured()) return fail('The backend is not connected yet.');
     if (!isSignedIn()) return fail('Your session ended. Sign in again to post.');
-    if (currentFiles.length === 0) return fail('Choose a photo first.');
-    if (!chosenSong || !chosenMood) return fail('Pick a song first.');
+    if (photos.length === 0) return fail('Pick a photo first.');
+    if (!chosenSong) return fail('Pick a song first.');
 
-    submit.disabled = true;
-    status.hidden = true;
+    // The post's mood describes the photo. When the model was unsure, the
+    // song's mood stands in: from the built in list that is the mood it is
+    // filed under, and a searched song wears the model's closest guess.
+    const mood = photoMood || chosenSongMood || moodGuess;
+
+    submitButton.disabled = true;
+    postStatus.hidden = true;
 
     try {
-        // Two steps that can each fail: the photo goes to storage first,
-        // then the row. Doing it in this order means a failed insert leaves
-        // an unused file rather than a post pointing at nothing.
-        // Measure from the local previews: no network, and it happens
-        // while the uploads are still queued.
-        const localUrls = [currentPreviewUrl, ...extraPreviewUrls];
-        const sizes = await Promise.all(localUrls.map(readImageSize));
+        // Shrink every photo first (about 4 MB down to about 250 KB), which
+        // also gives the final pixel size to store with the post.
+        submitButton.textContent = 'Preparing';
+        const resized = await Promise.all(photos.map((file) => resizeImage(file)));
 
-        const photoUrls = await uploadPhotos(currentFiles, (done, total) => {
-            submit.textContent = total > 1
-                ? `Uploading photo ${done + 1} of ${total}`
-                : 'Uploading photo';
+        // A photo the browser could not decode went through unchanged and
+        // unmeasured, so measure that one from its local preview instead.
+        const sizes = await Promise.all(resized.map((item, i) => (item.w
+            ? { w: item.w, h: item.h }
+            : readImageSize(previewUrls[i]))));
+
+        // The photo goes to storage first, then the row. In this order a
+        // failed insert leaves an unused file rather than a post pointing at
+        // nothing.
+        const photoUrls = await uploadPhotos(resized.map((item) => item.file), (done, total) => {
+            submitButton.textContent = total > 1 ? `Uploading ${done + 1} of ${total}` : 'Uploading';
         });
 
-        submit.textContent = 'Posting';
+        // Save the song's Apple preview with the post, so the feed can
+        // start it without looking it up first.
+        submitButton.textContent = 'Posting';
+        const preview = chosenSong.preview || await findPreview(chosenSong);
         await createPost({
-            photos: photoUrls.map((url, i) => ({
-                url,
-                w: sizes[i] ? sizes[i].w : 0,
-                h: sizes[i] ? sizes[i].h : 0,
-            })),
-            caption: caption.value.trim(),
-            mood: chosenMood,
-            moodScore: chosenMoodScore,
+            photos: photoUrls.map((url, i) => ({ url, w: sizes[i].w, h: sizes[i].h })),
+            caption: captionInput.value.trim(),
+            mood,
+            moodScore: photoMoodScore,
             // Store the song on the post rather than only its id, so the
             // feed renders without a second lookup and a post keeps the
             // song it was made with even if songs.json changes later.
@@ -683,17 +562,33 @@ async function onPostSubmit(event, { caption, submit, status }) {
                 cover: chosenSong.cover || null,
                 spotify: chosenSong.spotify || null,
                 youtube: chosenSong.youtube || null,
+                preview: preview || null,
             },
         });
 
-        // Straight to the feed, where the new post is the top item.
+        flashToast(FEED_WINDOW_HOURS
+            ? `Posted. Your vibe is on the feed for ${FEED_WINDOW_HOURS} hours.`
+            : 'Posted.');
         window.location.href = './';
     } catch (err) {
         console.error('[vibecheck] post failed:', err);
         fail(err.message || 'Could not post. Please try again.');
-        submit.disabled = false;
-        submit.textContent = 'Post';
+        submitButton.disabled = false;
+        submitButton.textContent = 'Post';
     }
+});
+
+/*
+ * Reads a file's pixel dimensions. The feed stores these with the post so
+ * it can reserve the right shaped box before the photo arrives.
+ */
+function readImageSize(url) {
+    return new Promise((resolve) => {
+        const probe = new Image();
+        probe.onload = () => resolve({ w: probe.naturalWidth, h: probe.naturalHeight });
+        probe.onerror = () => resolve({ w: 0, h: 0 });
+        probe.src = url;
+    });
 }
 
 function formatMood(key) {
@@ -709,9 +604,13 @@ function formatMood(key) {
     return names[key] || key;
 }
 
-fileInput.addEventListener('change', (event) => {
-    handleFiles([...event.target.files]);
-});
+/* ---- the ways a photo can arrive ---- */
+
+fileInput.addEventListener('change', (event) => handleFiles([...event.target.files]));
+if (cameraInput) cameraInput.addEventListener('change', (event) => handleFiles([...event.target.files]));
+document.querySelector('[data-flow-change]').addEventListener('click', startOver);
+
+let dragDepth = 0;
 
 window.addEventListener('dragenter', (event) => {
     if (!event.dataTransfer) return;
@@ -734,15 +633,14 @@ window.addEventListener('drop', (event) => {
     event.preventDefault();
     dragDepth = 0;
     document.body.classList.remove('is-dropping');
-    const files = event.dataTransfer ? [...event.dataTransfer.files] : [];
-    handleFiles(files);
+    handleFiles(event.dataTransfer ? [...event.dataTransfer.files] : []);
 });
 
 window.addEventListener('paste', (event) => {
     if (!event.clipboardData) return;
-    const items = Array.from(event.clipboardData.items || []);
-    const item = items.find((entry) => entry.type && entry.type.startsWith('image/'));
-    if (!item) return;
-    const file = item.getAsFile();
+    // Pasting text into the search box or the caption is just typing.
+    if (event.target.closest && event.target.closest('input, textarea')) return;
+    const item = [...(event.clipboardData.items || [])].find((entry) => entry.type && entry.type.startsWith('image/'));
+    const file = item && item.getAsFile();
     if (file) handleFiles([file]);
 });

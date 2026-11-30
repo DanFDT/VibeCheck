@@ -6,19 +6,44 @@
     <title>New post - VibeCheck</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Space+Grotesk:wght@500&display=swap" rel="stylesheet">
+    <meta name="theme-color" content="#EEF3FB" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
+    <!-- The saved light/dark choice, applied before the first paint so a
+         dark page never flashes white. theme.js does the rest. -->
+    <script>try{var t=localStorage.getItem('vibecheck-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/feed.css">
+    <link rel="stylesheet" href="css/browse.css">
     <link rel="stylesheet" href="css/interactions.css">
 </head>
-<body class="page-compose">
-    <header class="site-nav wrap">
-        <a href="./" class="wordmark">VibeCheck</a>
-        <nav>
-            <a href="./">Feed</a>
-            <a href="profile.html" data-auth="in">Profile</a>
-            <button type="button" class="nav-button" data-signout data-auth="in">Sign out</button>
-        </nav>
+<body class="page-compose page-browse">
+    <header class="site-top">
+        <div class="site-top__inner">
+            <a href="./" class="wordmark">VibeCheck</a>
+
+            <div class="top-actions">
+                <!-- One control, always in the same place. Signed out it is a
+                     generic mark that opens sign in; signed in it becomes the
+                     user's initials and opens their menu. -->
+                <button type="button" class="avatar avatar--button" data-account
+                        aria-haspopup="menu" aria-expanded="false">
+                    <span class="avatar__mark" data-account-mark aria-hidden="true">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" focusable="false">
+                            <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-3.9 0-7 2.2-7 5v1h14v-1c0-2.8-3.1-5-7-5Z"/>
+                        </svg>
+                    </span>
+                    <span class="visually-hidden" data-account-label>Sign in</span>
+                </button>
+
+                <div class="account-menu" data-account-menu role="menu" hidden>
+                    <p class="account-menu__who"><span data-user-name></span></p>
+                    <a href="profile.html" role="menuitem" data-my-profile>Your posts</a>
+                    <a href="about.html" role="menuitem">About</a>
+                    <button type="button" role="menuitem" data-signout>Sign out</button>
+                </div>
+            </div>
+        </div>
     </header>
 
     <main class="hero wrap">
@@ -26,25 +51,141 @@
              do the whole flow and fail at the last step. -->
         <section data-auth="out" hidden>
             <h1>Sign in to post</h1>
-            <p class="lead">You need an account to add a post to the feed.</p>
-            <p><a href="./" class="upload-button">Go to sign in</a></p>
+            <p><button type="button" class="upload-button" data-open-auth>Sign in</button></p>
         </section>
 
-        <section data-auth="in" hidden>
+        <section class="compose" data-auth="in" hidden>
             <h1>New post</h1>
-            <p class="lead">Pick a photo. VibeCheck reads its mood and finds a song to go with it.</p>
 
-            <form class="upload" aria-label="Choose a photo">
-                <label for="photo" class="upload-button">Choose photos</label>
-                <input type="file" id="photo" name="photo" accept="image/*" multiple>
-                <p class="upload-hint"><small>or drop them anywhere on this page. Up to 10.</small></p>
+
+            <!-- Step 1: the photo. On a phone the camera gets its own button;
+                 on a computer the second button is joined by drag and drop. -->
+            <form class="pick" aria-label="Add a photo" data-pick>
+                <!-- Phones: a live viewfinder, filled by camera.js. Without a
+                     camera (or permission) the two buttons below stay instead. -->
+                <div class="camera" data-camera hidden>
+                    <video class="camera__view" data-camera-view playsinline muted autoplay></video>
+                    <button type="button" class="camera__shutter" data-camera-shutter aria-label="Take photo"></button>
+                    <button type="button" class="camera__flip" data-camera-flip aria-label="Switch camera" title="Switch camera">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M16 7h-1l-1-1h-4L9 7H8c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm-4 7c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM8.57.51l4.48 4.48V2.04c4.72.47 8.48 4.23 8.95 8.95h2C23.34 3.02 15.49-1.59 8.57.51zm2.38 21.45c-4.72-.47-8.48-4.23-8.95-8.95H0c.66 7.97 8.51 12.58 15.43 10.48l-4.48-4.48v2.95z"/></svg>
+                    </button>
+                </div>
+
+                <label class="pick__option" data-camera-option hidden>
+                    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h3l1.6-2.2h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.6"/></svg>
+                    <span>Camera</span>
+                    <input type="file" accept="image/*" capture="environment" data-camera-input>
+                </label>
+                <label class="pick__option" data-gallery-option>
+                    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="M21 16l-5-5-9 9"/></svg>
+                    <span data-pick-label>Upload</span>
+                    <input type="file" id="photo" name="photo" accept="image/*" multiple>
+                </label>
+                <p class="pick__hint" data-drop-hint hidden>or drop photos here</p>
             </form>
+
+            <!-- Step 2: filled in by compose.js once a photo is picked. -->
+            <div class="flow" data-flow hidden>
+                <!-- The same swipeable gallery a post gets, so this is what the
+                     post will look like. -->
+                <div class="flow__photos">
+                    <div class="flow__gallery" data-flow-gallery></div>
+                    <button type="button" class="flow__change" data-flow-change aria-label="Change photo" title="Change photo">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 6v3l4-4-4-4v3c-4.42 0-8 3.58-8 8 0 1.57.46 3.03 1.24 4.26L6.7 14.8A5.87 5.87 0 0 1 6 12c0-3.31 2.69-6 6-6zm6.76 1.74L17.3 9.2c.44.84.7 1.79.7 2.8 0 3.31-2.69 6-6 6v-3l-4 4 4 4v-3c4.42 0 8-3.58 8-8 0-1.57-.46-3.03-1.24-4.26z"/></svg>
+                    </button>
+                </div>
+
+                <p class="flow__mood" data-flow-mood aria-live="polite"></p>
+
+                <section class="songs" aria-labelledby="songs-title">
+                    <h2 class="songs__title" id="songs-title">Song</h2>
+                    <label class="visually-hidden" for="song-search">Search songs or artists</label>
+                    <input class="songs__search" type="search" id="song-search" placeholder="Search a song or artist" autocomplete="off" data-song-search>
+                    <ol class="songs__list" data-song-list></ol>
+                    <p class="songs__empty" data-song-empty hidden></p>
+                    <button type="button" class="songs__more" data-song-more aria-label="Show more songs" title="Show more songs" hidden>
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><path d="M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z"/></svg>
+                    </button>
+                </section>
+
+                <form class="post-form" data-post-form>
+                    <label class="visually-hidden" for="caption">Caption</label>
+                    <textarea id="caption" name="caption" class="post-caption-input" rows="2" maxlength="280" placeholder="Add a caption"></textarea>
+                    <button type="submit" class="upload-button" data-post-submit disabled>Post</button>
+                    <p class="form-message" data-post-status hidden></p>
+                </form>
+            </div>
         </section>
     </main>
 
-    <footer class="site-end wrap">
-        <p><small>A photo, a mood, a song.</small></p>
-    </footer>
+
+    <nav class="tabbar" aria-label="Main">
+        <div class="tabbar__inner">
+            <a href="./">
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H10v6H4a1 1 0 0 1-1-1z"/></svg>
+                <span class="visually-hidden">Feed</span>
+            </a>
+            <a href="compose.html" data-needs-auth aria-current="page">
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8.5v7M8.5 12h7"/></svg>
+                <span class="visually-hidden">New post</span>
+            </a>
+            <a href="profile.html" data-needs-auth data-my-profile>
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/></svg>
+                <span class="visually-hidden">Profile</span>
+            </a>
+        </div>
+    </nav>
+
+    <!-- Native dialog: no library, and it handles focus trapping and Escape. -->
+    <dialog class="auth-dialog" data-auth-dialog aria-label="Sign in to VibeCheck">
+        <form method="dialog" class="auth-dialog__close-form">
+            <button class="auth-dialog__close" aria-label="Close" title="Close">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+        </form>
+
+        <div class="auth">
+            <div class="auth-tabs" role="tablist">
+                <button type="button" class="auth-tab is-active" role="tab" data-tab="signin">Sign in</button>
+                <button type="button" class="auth-tab" role="tab" data-tab="signup">Create account</button>
+            </div>
+
+            <form class="auth-form" data-form="signin" novalidate>
+                <label for="signin-email">Email</label>
+                <input type="email" id="signin-email" name="email" autocomplete="email" required>
+
+                <label for="signin-password">Password</label>
+                <input type="password" id="signin-password" name="password" autocomplete="current-password" required>
+
+                <button type="submit" class="upload-button">Sign in</button>
+                <p class="form-message" data-message hidden></p>
+            </form>
+
+            <form class="auth-form" data-form="signup" hidden novalidate>
+                <label for="signup-name">Display name</label>
+                <input type="text" id="signup-name" name="display_name" autocomplete="nickname" maxlength="40" required>
+
+                <label for="signup-username">Username</label>
+                <div class="handle-field">
+                    <span class="handle-field__at" aria-hidden="true">@</span>
+                    <input type="text" id="signup-username" name="username" autocomplete="username"
+                           autocapitalize="none" spellcheck="false" minlength="3" maxlength="20"
+                           pattern="[a-z0-9_]{3,20}" required aria-describedby="signup-username-hint">
+                </div>
+                <p class="field-hint" id="signup-username-hint" data-username-hint><small>3 to 20 letters, numbers or _. People find you by it.</small></p>
+
+                <label for="signup-email">Email</label>
+                <input type="email" id="signup-email" name="email" autocomplete="email" required>
+
+                <label for="signup-password">Password</label>
+                <input type="password" id="signup-password" name="password" autocomplete="new-password" minlength="6" required>
+                <p class="field-hint"><small>At least 6 characters.</small></p>
+
+                <button type="submit" class="upload-button">Create account</button>
+                <p class="form-message" data-message hidden></p>
+            </form>
+        </div>
+    </dialog>
 
     <script type="module" src="js/compose.js"></script>
 </body>
