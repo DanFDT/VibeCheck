@@ -21,7 +21,7 @@
  *      photos give different ones.
  */
 
-// The seven mood keys in compose.js, mapped onto the seven labels that
+// The seven mood keys in upload.js, mapped onto the seven labels that
 // actually occur in data/songs.json.
 const MOOD_TO_SONG_LABEL = new Map([
     ['joyful',     'happy and excited'],

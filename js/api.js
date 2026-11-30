@@ -245,7 +245,7 @@ export async function signOut() {
 
 // Pull the author's display name along with each post in one request,
 // rather than one extra request per post.
-const POST_FIELDS = 'id,user_id,photos,caption,mood,mood_score,song,created_at,profiles(display_name)';
+const POST_FIELDS = 'id,user_id,photos,caption,mood,mood_score,song,created_at,profiles!user_id(display_name)';
 
 function postsUrl(params) {
     const query = new URLSearchParams({ select: POST_FIELDS, ...params });
@@ -278,9 +278,12 @@ export async function getPost(id) {
     return rows[0] || null;
 }
 
-export async function createPost({ photoUrl, caption, mood, moodScore, song }) {
+export async function createPost({ photos, caption, mood, moodScore, song }) {
     const user = getUser();
     if (!user) throw new ApiError('You need to be signed in to post.', 401, null);
+    if (!Array.isArray(photos) || photos.length === 0) {
+        throw new ApiError('A post needs at least one photo.', 400, null);
+    }
 
     const response = await authedFetch('/rest/v1/posts', {
         method: 'POST',
@@ -290,7 +293,7 @@ export async function createPost({ photoUrl, caption, mood, moodScore, song }) {
         },
         body: JSON.stringify({
             user_id: user.id,
-            photos: [{ url: photoUrl }],
+            photos,
             caption: caption || '',
             mood,
             mood_score: typeof moodScore === 'number' ? moodScore : null,
@@ -342,6 +345,21 @@ function fileExtension(file) {
  * Uploads into <user id>/<timestamp>-<random>.<ext>. The leading folder is
  * what the storage policy checks, so the path is not cosmetic.
  */
+/*
+ * Uploads several photos and returns their public URLs in the same order
+ * the user picked them. They go up one at a time rather than all at once:
+ * a phone on a weak connection handles a queue better than five parallel
+ * uploads, and a failure part way through is easier to report.
+ */
+export async function uploadPhotos(files, onProgress) {
+    const urls = [];
+    for (let i = 0; i < files.length; i += 1) {
+        if (onProgress) onProgress(i, files.length);
+        urls.push(await uploadPhoto(files[i]));
+    }
+    return urls;
+}
+
 export async function uploadPhoto(file) {
     const user = getUser();
     if (!user) throw new ApiError('You need to be signed in to upload.', 401, null);

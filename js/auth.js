@@ -29,6 +29,19 @@ function setBusy(form, busy, labelWhenBusy) {
     button.textContent = busy ? labelWhenBusy : button.dataset.idleLabel || button.textContent;
 }
 
+/*
+ * After a successful sign in or sign up: wipe the typed password, and close
+ * the dialog when the form is inside one. On a page that is not a dialog
+ * (nothing uses that yet) it simply does nothing.
+ */
+function finish(form) {
+    form.reset();
+    setBusy(form, false);
+    setMessage(form, '');
+    const dialog = form.closest('dialog');
+    if (dialog && typeof dialog.close === 'function') dialog.close();
+}
+
 function switchTab(root, name) {
     for (const tab of root.querySelectorAll('.auth-tab')) {
         tab.classList.toggle('is-active', tab.dataset.tab === name);
@@ -68,8 +81,9 @@ export function initAuthForms() {
             setBusy(signinForm, true, 'Signing in');
             try {
                 await signIn(data.get('email').trim(), data.get('password'));
-                // The session event repaints the page, so land on the feed.
-                window.location.href = './';
+                // The auth event repaints the feed and the avatar, so there
+                // is nothing to reload. Just get out of the way.
+                finish(signinForm);
             } catch (err) {
                 console.error('[vibecheck] sign in failed:', err);
                 setMessage(signinForm, friendlyError(err, 'sign in'));
@@ -103,7 +117,7 @@ export function initAuthForms() {
                     setBusy(signupForm, false);
                     return;
                 }
-                window.location.href = './';
+                finish(signupForm);
             } catch (err) {
                 console.error('[vibecheck] sign up failed:', err);
                 setMessage(signupForm, friendlyError(err, 'create the account'));

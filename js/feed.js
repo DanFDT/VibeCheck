@@ -11,6 +11,9 @@
 
 import { listPosts, deletePost, getUser } from './api.js';
 import { displayNameOf } from './session-ui.js';
+import { renderAvatar } from './account.js';
+import { registerPost, forgetPost, resetPlayer } from './player.js';
+import { renderSongCard } from './song-card.js';
 
 const PAGE_SIZE = 10;
 
@@ -66,6 +69,7 @@ export function createFeed({ list, state, more, userId = null, emptyText }) {
         try {
             await deletePost(post.id);
             seen.delete(post.id);
+            forgetPost(card);
             card.remove();
             if (seen.size === 0) setState(emptyText || 'No posts yet.');
         } catch (err) {
@@ -82,6 +86,7 @@ export function createFeed({ list, state, more, userId = null, emptyText }) {
             return loadMore();
         },
         reset() {
+            resetPlayer();
             list.replaceChildren();
             seen.clear();
             oldest = null;
@@ -96,11 +101,8 @@ export function renderPost(post, { onDelete } = {}) {
     card.className = 'post-card';
     card.dataset.postId = post.id;
 
-    const photo = document.createElement('img');
-    photo.className = 'post-photo';
-    photo.src = Array.isArray(post.photos) && post.photos[0] ? post.photos[0].url : '';
-    photo.alt = post.caption ? post.caption : 'A posted photo';
-    photo.loading = 'lazy';
+    const photos = normalisePhotos(post);
+    const gallery = renderGallery(photos, post.caption);
 
     const body = document.createElement('div');
     body.className = 'post-body';
@@ -109,9 +111,12 @@ export function renderPost(post, { onDelete } = {}) {
     const meta = document.createElement('div');
     meta.className = 'post-meta';
 
+    const authorName = post.profiles ? post.profiles.display_name : 'Someone';
+    const avatar = renderAvatar(authorName, post.user_id);
+
     const who = document.createElement('span');
     who.className = 'post-author';
-    who.textContent = post.profiles ? post.profiles.display_name : 'Someone';
+    who.textContent = authorName;
 
     const when = document.createElement('time');
     when.className = 'post-time caption';
@@ -123,7 +128,7 @@ export function renderPost(post, { onDelete } = {}) {
     mood.className = `mood-chip mood-chip--${post.mood}`;
     mood.textContent = formatMood(post.mood);
 
-    meta.append(who, when, mood);
+    meta.append(avatar, who, when, mood);
 
     // --- caption ---
     if (post.caption) {
@@ -135,49 +140,9 @@ export function renderPost(post, { onDelete } = {}) {
 
     // --- song ---
     const song = post.song || {};
-    const songRow = document.createElement('div');
-    songRow.className = 'post-song';
+    const songBox = renderSongCard(song, post.mood, { card });
+    body.appendChild(songBox);
 
-    const cover = document.createElement('div');
-    cover.className = `song-cover song-cover--${post.mood}`;
-    if (song.cover) {
-        const art = document.createElement('img');
-        art.className = 'song-cover__art';
-        art.src = song.cover;
-        art.alt = '';
-        art.loading = 'lazy';
-        art.addEventListener('error', () => art.remove());
-        cover.appendChild(art);
-    }
-
-    const songInfo = document.createElement('div');
-    songInfo.className = 'song-info';
-    const title = document.createElement('p');
-    title.className = 'song-title';
-    title.textContent = song.title || 'Unknown track';
-    const artist = document.createElement('p');
-    artist.className = 'song-artist';
-    artist.textContent = song.artist || '';
-    songInfo.append(title, artist);
-
-    const links = document.createElement('div');
-    links.className = 'song-links';
-    for (const [label, href] of [['Spotify', song.spotify], ['YouTube', song.youtube]]) {
-        if (!href) continue;
-        const a = document.createElement('a');
-        a.className = 'song-link song-link--text';
-        a.href = href;
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-        a.textContent = label;
-        a.setAttribute('aria-label', `Open ${song.title || 'this song'} on ${label}`);
-        links.appendChild(a);
-    }
-
-    songRow.append(cover, songInfo, links);
-
-    body.prepend(meta);
-    body.appendChild(songRow);
 
     // --- delete, only on your own posts ---
     const me = getUser();
@@ -190,8 +155,223 @@ export function renderPost(post, { onDelete } = {}) {
         body.appendChild(del);
     }
 
-    card.append(photo, body);
+    // who -> photo -> caption and song. The photo is the subject, so it
+    // gets the full width of the card with nothing competing beside it.
+    card.append(meta, gallery, body);
+
+    // Hand the card to the scroll-driven player. The embed host lives
+    // inside the song box, so there is no separate player element.
+    if (song.spotify) {
+        registerPost(card, songBox.embedHost, song.spotify, songBox.setPlayState);
+    }
+
     return card;
+}
+
+/*
+ * Instagram allows a post to be anywhere from 4:5 upright to 1.91:1 wide,
+ * and crops only what falls outside that. The same bounds here: tall
+ * photos stay tall instead of having their heads cut off, and nothing can
+ * be so long or so wide that one post swallows the whole feed.
+ */
+const MIN_RATIO = 4 / 5;        // upright limit
+const MAX_RATIO = 1.91;         // wide limit
+const DEFAULT_RATIO = 4 / 5;
+
+/*
+ * Posts store photos as a JSON array. Entries are { url, w, h }, but older
+ * rows hold a bare URL string, so accept both rather than render nothing.
+ */
+function normalisePhotos(post) {
+    const raw = Array.isArray(post.photos) && post.photos.length > 0
+        ? post.photos
+        : (post.photo_url ? [post.photo_url] : []);
+
+    return raw
+        .map((entry) => (typeof entry === 'string'
+            ? { url: entry, w: 0, h: 0 }
+            : { url: entry.url, w: entry.w || 0, h: entry.h || 0 }))
+        .filter((photo) => photo.url);
+}
+
+/*
+ * The shape of the post, taken from its first photo and clamped. A
+ * carousel gets one shape for all its slides, so sliding does not make the
+ * page jump; the others sit inside it with bars rather than being cropped.
+ */
+function postRatio(photos) {
+    const first = photos[0];
+    if (!first || !first.w || !first.h) return DEFAULT_RATIO;
+    return Math.min(MAX_RATIO, Math.max(MIN_RATIO, first.w / first.h));
+}
+
+/*
+ * One photo renders as a plain image. Several render as a swipeable strip:
+ * CSS scroll-snap does the swiping and the keyboard scrolling natively, so
+ * the JS here only keeps the dots in step with where you are.
+ */
+function renderGallery(photos, caption) {
+    const alt = caption ? caption : 'A posted photo';
+    const ratio = postRatio(photos);
+
+    if (photos.length <= 1) {
+        const img = document.createElement('img');
+        img.className = 'post-photo';
+        img.src = photos[0] ? photos[0].url : '';
+        img.alt = alt;
+        img.loading = 'lazy';
+        img.style.aspectRatio = String(ratio);
+        // A single photo fills its own shape exactly, so cover crops
+        // nothing unless the photo was outside the allowed range.
+        img.style.objectFit = 'cover';
+        if (!photos[0] || !photos[0].w) measureAndFit(img);
+        return img;
+    }
+
+    const gallery = document.createElement('div');
+    gallery.className = 'gallery';
+
+    const track = document.createElement('div');
+    track.className = 'gallery-track';
+
+    track.style.aspectRatio = String(ratio);
+
+    // Legacy posts stored bare URLs with no dimensions, so the shape has
+    // to come from the first slide once it loads.
+    const needsMeasuring = !photos[0] || !photos[0].w;
+
+    photos.forEach((photo, index) => {
+        const img = document.createElement('img');
+        img.className = 'post-photo gallery-slide';
+        img.src = photo.url;
+        img.alt = `${alt} (${index + 1} of ${photos.length})`;
+        img.loading = index === 0 ? 'eager' : 'lazy';
+        // The first photo set the shape, so it fills it. The rest are
+        // shown whole, with bars where their shape differs.
+        img.style.objectFit = index === 0 ? 'cover' : 'contain';
+
+        if (index === 0 && needsMeasuring) {
+            img.addEventListener('load', () => {
+                if (!img.naturalWidth || !img.naturalHeight) return;
+                const measured = Math.min(
+                    MAX_RATIO,
+                    Math.max(MIN_RATIO, img.naturalWidth / img.naturalHeight)
+                );
+                track.style.aspectRatio = String(measured);
+            }, { once: true });
+        }
+        track.appendChild(img);
+    });
+
+    const dots = document.createElement('div');
+    dots.className = 'gallery-dots';
+    const dotEls = photos.map((_, index) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = 'gallery-dot' + (index === 0 ? ' is-current' : '');
+        dot.setAttribute('aria-label', `Go to photo ${index + 1}`);
+        dot.addEventListener('click', () => {
+            track.scrollTo({ left: track.clientWidth * index, behavior: 'smooth' });
+        });
+        dots.appendChild(dot);
+        return dot;
+    });
+
+    const count = document.createElement('span');
+    count.className = 'gallery-count';
+    count.textContent = `1/${photos.length}`;
+
+    // Keep the dots and the counter in step with the scroll position.
+    let frame = null;
+    track.addEventListener('scroll', () => {
+        if (frame) return;
+        frame = requestAnimationFrame(() => {
+            frame = null;
+            const index = Math.round(track.scrollLeft / track.clientWidth);
+            dotEls.forEach((dot, i) => dot.classList.toggle('is-current', i === index));
+            count.textContent = `${index + 1}/${photos.length}`;
+        });
+    });
+
+    enableDragScroll(track);
+
+    gallery.append(track, count, dots);
+    return gallery;
+}
+
+/*
+ * Drag to slide between photos.
+ *
+ * Touch screens already scroll this natively, but a mouse cannot: there is
+ * no scrollbar and nothing to grab. This maps a press-and-drag onto
+ * scrollLeft, which keeps the native snapping and the dot syncing rather
+ * than reimplementing a carousel.
+ *
+ * scroll-snap is switched off during the drag, because with it on the
+ * browser keeps yanking the track back to the nearest slide mid-gesture.
+ */
+/*
+ * Fallback for posts made before dimensions were stored: measure once the
+ * photo loads and resize its box then. It causes a small jump, which is
+ * exactly why new posts carry their dimensions.
+ */
+function measureAndFit(img) {
+    img.addEventListener('load', () => {
+        if (!img.naturalWidth || !img.naturalHeight) return;
+        const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, img.naturalWidth / img.naturalHeight));
+        img.style.aspectRatio = String(ratio);
+    }, { once: true });
+}
+
+function enableDragScroll(track) {
+    let dragging = false;
+    let startX = 0;
+    let startLeft = 0;
+    let moved = 0;
+
+    track.addEventListener('pointerdown', (event) => {
+        // Let touch keep its native behaviour; this is for mouse and pen.
+        if (event.pointerType === 'touch') return;
+        dragging = true;
+        moved = 0;
+        startX = event.clientX;
+        startLeft = track.scrollLeft;
+        track.style.scrollSnapType = 'none';
+        track.classList.add('is-dragging');
+        track.setPointerCapture(event.pointerId);
+    });
+
+    track.addEventListener('pointermove', (event) => {
+        if (!dragging) return;
+        const delta = event.clientX - startX;
+        moved = Math.max(moved, Math.abs(delta));
+        track.scrollLeft = startLeft - delta;
+    });
+
+    const end = () => {
+        if (!dragging) return;
+        dragging = false;
+        track.classList.remove('is-dragging');
+
+        // Snap to the nearest slide, then hand control back to CSS.
+        const index = Math.round(track.scrollLeft / track.clientWidth);
+        track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' });
+        setTimeout(() => { track.style.scrollSnapType = ''; }, 320);
+    };
+    track.addEventListener('pointerup', end);
+    track.addEventListener('pointercancel', end);
+    track.addEventListener('pointerleave', end);
+
+    // A drag that ends on an image should not also count as a click.
+    track.addEventListener('click', (event) => {
+        if (moved > 5) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    }, true);
+
+    // Images are draggable by default, which hijacks the gesture.
+    track.addEventListener('dragstart', (event) => event.preventDefault());
 }
 
 /*

@@ -13,7 +13,8 @@
 import { loadModel, onModelProgress, isModelReady } from './model.js';
 import { recommend, loadSongs, PAGE_SIZE } from './recommend.js';
 import { initSessionUi } from './session-ui.js';
-import { isSignedIn, uploadPhoto, createPost, isConfigured } from './api.js';
+import { isSignedIn, uploadPhotos, createPost, isConfigured } from './api.js';
+import { renderSongCard } from './song-card.js';
 
 initSessionUi();
 
@@ -119,8 +120,10 @@ const fileInput = document.querySelector('#photo');
 const uploadForm = document.querySelector('.upload');
 const hero = document.querySelector('.hero');
 
-let currentFile = null;
+let currentFile = null;        // the first photo: the one the mood is read from
+let currentFiles = [];         // every photo in the post, in order
 let currentPreviewUrl = null;
+let extraPreviewUrls = [];
 let dragDepth = 0;
 
 // The post being composed: which mood was detected and which song the user
@@ -154,7 +157,10 @@ function renderPreview(file, url) {
 
     const meta = document.createElement('p');
     meta.className = 'preview-meta caption';
-    meta.textContent = `${file.name}, ${Math.round(file.size / 1024)} KB`;
+    const totalKb = Math.round(currentFiles.reduce((sum, f) => sum + f.size, 0) / 1024);
+    meta.textContent = currentFiles.length > 1
+        ? `${currentFiles.length} photos, ${totalKb} KB. The mood is read from the first one.`
+        : `${file.name}, ${totalKb} KB`;
 
     const analyze = document.createElement('button');
     analyze.type = 'button';
@@ -178,7 +184,22 @@ function renderPreview(file, url) {
 
     const wrap = document.createElement('div');
     wrap.className = 'preview';
-    wrap.append(img, meta, analyze, change, status);
+    wrap.append(img);
+
+    if (extraPreviewUrls.length > 0) {
+        const strip = document.createElement('div');
+        strip.className = 'preview-strip';
+        for (const url of extraPreviewUrls) {
+            const thumb = document.createElement('img');
+            thumb.className = 'preview-thumb';
+            thumb.src = url;
+            thumb.alt = '';
+            strip.appendChild(thumb);
+        }
+        wrap.appendChild(strip);
+    }
+
+    wrap.append(meta, analyze, change, status);
 
     if (uploadForm) uploadForm.hidden = true;
     clearError();
@@ -192,34 +213,68 @@ function resetToUpload() {
     const preview = hero.querySelector('.preview');
     if (preview) preview.remove();
     if (uploadForm) uploadForm.hidden = false;
-    if (currentPreviewUrl) {
-        URL.revokeObjectURL(currentPreviewUrl);
-        currentPreviewUrl = null;
-    }
+    releasePreviews();
     currentFile = null;
+    currentFiles = [];
     chosenMood = null;
     chosenMoodScore = null;
     chosenSong = null;
     fileInput.value = '';
 }
 
-function handleFile(file) {
-    if (!file) return;
+const MAX_PHOTOS = 10;
+
+function handleFiles(files) {
     // Drag-drop and paste listen on window, so they fire even on the signed
     // out view where there is nowhere to put a preview.
     if (!isSignedIn()) return;
-    if (!isImage(file)) {
-        showError('That file is not an image. Try a JPG, PNG, or HEIC.');
+
+    const images = (files || []).filter(isImage);
+    if (images.length === 0) {
+        if (files && files.length > 0) {
+            showError('Those files are not images. Try JPG, PNG, or HEIC.');
+        }
         return;
     }
-    if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
-    currentFile = file;
-    currentPreviewUrl = URL.createObjectURL(file);
-    // A new photo means the previous mood and song no longer apply.
+
+    let chosen = images;
+    if (chosen.length > MAX_PHOTOS) {
+        chosen = chosen.slice(0, MAX_PHOTOS);
+        showError(`A post can hold ${MAX_PHOTOS} photos, so the rest were left out.`);
+    }
+
+    releasePreviews();
+    currentFiles = chosen;
+    currentFile = chosen[0];
+    currentPreviewUrl = URL.createObjectURL(chosen[0]);
+    extraPreviewUrls = chosen.slice(1).map((f) => URL.createObjectURL(f));
+
+    // New photos mean the previous mood and song no longer apply.
     chosenMood = null;
     chosenMoodScore = null;
     chosenSong = null;
-    renderPreview(file, currentPreviewUrl);
+    renderPreview(chosen[0], currentPreviewUrl);
+}
+
+/*
+ * Reads a file's pixel dimensions. The feed stores these with the post so
+ * it can reserve the right shaped box before the photo arrives, instead of
+ * everything jumping down the page as images load.
+ */
+function readImageSize(url) {
+    return new Promise((resolve) => {
+        const probe = new Image();
+        probe.onload = () => resolve({ w: probe.naturalWidth, h: probe.naturalHeight });
+        probe.onerror = () => resolve({ w: 0, h: 0 });
+        probe.src = url;
+    });
+}
+
+function releasePreviews() {
+    if (currentPreviewUrl) URL.revokeObjectURL(currentPreviewUrl);
+    for (const url of extraPreviewUrls) URL.revokeObjectURL(url);
+    currentPreviewUrl = null;
+    extraPreviewUrls = [];
 }
 
 async function onAnalyzeClick(event) {
@@ -452,30 +507,10 @@ function appendCards(list, picks, topMood, explained) {
         const card = document.createElement('li');
         card.className = 'song-card';
 
-        const cover = document.createElement('div');
-        cover.className = `song-cover song-cover--${mood}`;
-        if (song.cover) {
-            const art = document.createElement('img');
-            art.src = song.cover;
-            art.alt = '';
-            art.loading = 'lazy';
-            art.className = 'song-cover__art';
-            // A dead cover URL should leave the mood colour behind, not a
-            // broken image icon.
-            art.addEventListener('error', () => art.remove());
-            cover.appendChild(art);
-        }
-
-        const info = document.createElement('div');
-        info.className = 'song-info';
-
-        const title = document.createElement('h4');
-        title.className = 'song-title';
-        title.textContent = song.title;
-
-        const artist = document.createElement('p');
-        artist.className = 'song-artist';
-        artist.textContent = song.year ? `${song.artist}, ${song.year}` : song.artist;
+        // Same component the feed uses, minus the play button: on compose
+        // the job is choosing a song, not listening to it.
+        const box = renderSongCard(song, mood);
+        card.appendChild(box);
 
         const why = document.createElement('p');
         why.className = 'song-why caption';
@@ -488,31 +523,15 @@ function appendCards(list, picks, topMood, explained) {
         } else {
             why.textContent = `Another ${formatMood(mood).toLowerCase()} track.`;
         }
-
-        info.append(title, artist, why);
-
-        const links = document.createElement('div');
-        links.className = 'song-links';
-        const targets = [['Spotify', song.spotify], ['YouTube', song.youtube]];
-        for (const [name, href] of targets) {
-            if (!href) continue;
-            const link = document.createElement('a');
-            link.className = 'song-link song-link--text';
-            link.href = href;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            link.textContent = name;
-            link.setAttribute('aria-label', `Open ${song.title} on ${name}`);
-            links.appendChild(link);
-        }
+        card.appendChild(why);
 
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.className = 'song-choose';
         choose.textContent = 'Use this';
         choose.addEventListener('click', () => selectSong(song, mood, card));
+        card.appendChild(choose);
 
-        card.append(cover, info, links, choose);
         list.appendChild(card);
 
         // Auto-select the first song so the common case is one click: the
@@ -623,7 +642,7 @@ async function onPostSubmit(event, { caption, submit, status }) {
 
     if (!isConfigured()) return fail('The backend is not connected yet.');
     if (!isSignedIn()) return fail('Your session ended. Sign in again to post.');
-    if (!currentFile) return fail('Choose a photo first.');
+    if (currentFiles.length === 0) return fail('Choose a photo first.');
     if (!chosenSong || !chosenMood) return fail('Pick a song first.');
 
     submit.disabled = true;
@@ -633,12 +652,24 @@ async function onPostSubmit(event, { caption, submit, status }) {
         // Two steps that can each fail: the photo goes to storage first,
         // then the row. Doing it in this order means a failed insert leaves
         // an unused file rather than a post pointing at nothing.
-        submit.textContent = 'Uploading photo';
-        const photoUrl = await uploadPhoto(currentFile);
+        // Measure from the local previews: no network, and it happens
+        // while the uploads are still queued.
+        const localUrls = [currentPreviewUrl, ...extraPreviewUrls];
+        const sizes = await Promise.all(localUrls.map(readImageSize));
+
+        const photoUrls = await uploadPhotos(currentFiles, (done, total) => {
+            submit.textContent = total > 1
+                ? `Uploading photo ${done + 1} of ${total}`
+                : 'Uploading photo';
+        });
 
         submit.textContent = 'Posting';
         await createPost({
-            photoUrl,
+            photos: photoUrls.map((url, i) => ({
+                url,
+                w: sizes[i] ? sizes[i].w : 0,
+                h: sizes[i] ? sizes[i].h : 0,
+            })),
             caption: caption.value.trim(),
             mood: chosenMood,
             moodScore: chosenMoodScore,
@@ -679,7 +710,7 @@ function formatMood(key) {
 }
 
 fileInput.addEventListener('change', (event) => {
-    handleFile(event.target.files[0]);
+    handleFiles([...event.target.files]);
 });
 
 window.addEventListener('dragenter', (event) => {
@@ -703,8 +734,8 @@ window.addEventListener('drop', (event) => {
     event.preventDefault();
     dragDepth = 0;
     document.body.classList.remove('is-dropping');
-    const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
-    handleFile(file);
+    const files = event.dataTransfer ? [...event.dataTransfer.files] : [];
+    handleFiles(files);
 });
 
 window.addEventListener('paste', (event) => {
@@ -713,5 +744,5 @@ window.addEventListener('paste', (event) => {
     const item = items.find((entry) => entry.type && entry.type.startsWith('image/'));
     if (!item) return;
     const file = item.getAsFile();
-    if (file) handleFile(file);
+    if (file) handleFiles([file]);
 });

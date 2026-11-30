@@ -1,0 +1,626 @@
+/*
+ * feed.css
+ *
+ * The feed, the top bar, and the sign in dialog.
+ *
+ * One column with the photo doing the work. Surfaces are told apart from
+ * the ground by a tone step only: no borders, no drop shadows, no blur.
+ * Corners are square throughout; avatars are the one round shape, because
+ * they stand for a person rather than a panel.
+ */
+
+:root {
+    --feed-width: 30rem;      /* about 480px: a comfortable single-photo column */
+    --top-height: 3.5rem;
+}
+
+/* ---- top bar ---- */
+
+.site-top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    /* The page ground rather than a floating bar, so content passes
+       cleanly underneath with no blur and no hairline. */
+    background: var(--bg);
+}
+
+.site-top__inner {
+    max-width: var(--feed-width);
+    margin-inline: auto;
+    height: var(--top-height);
+    padding-inline: var(--margin);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.top-actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    position: relative;
+}
+
+.top-post {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: var(--step-small);
+    white-space: nowrap;
+}
+.top-post:hover { color: var(--ink); }
+
+/* ---- avatars ---- */
+
+.avatar {
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    font-family: var(--font-display);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--accent-ink);
+    background: var(--surface);
+    user-select: none;
+}
+
+.avatar--button {
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+}
+.avatar--button-empty {
+    background: var(--surface);
+    color: var(--muted);
+}
+.avatar--button-empty:hover { color: var(--ink); }
+.avatar__mark {
+    display: grid;
+    place-items: center;
+    line-height: 1;
+}
+
+.avatar--joyful     { background: var(--mood-joyful); }
+.avatar--melancholy { background: var(--mood-melancholy); }
+.avatar--tense      { background: var(--mood-tense); }
+.avatar--romantic   { background: var(--mood-romantic); }
+.avatar--calm       { background: var(--mood-calm); }
+.avatar--nostalgic  { background: var(--mood-nostalgic); }
+.avatar--dark       { background: var(--mood-dark); }
+
+/* ---- account menu ---- */
+
+.account-menu {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    min-width: 11rem;
+    background: var(--surface);
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    z-index: 30;
+}
+.account-menu__who {
+    margin: 0;
+    padding: 0.35rem 0.6rem 0.5rem;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+.account-menu a,
+.account-menu button {
+    background: none;
+    border: 0;
+    text-align: left;
+    font: inherit;
+    font-size: var(--step-small);
+    color: var(--ink);
+    text-decoration: none;
+    padding: 0.5rem 0.6rem;
+    cursor: pointer;
+}
+.account-menu a:hover,
+.account-menu button:hover { background: var(--bg); }
+
+/* ---- the list ---- */
+
+.feed {
+    max-width: var(--feed-width);
+    margin-inline: auto;
+    padding-inline: var(--margin);
+    padding-bottom: 4rem;
+}
+
+.feed-state {
+    color: var(--muted);
+    font-size: var(--step-small);
+    padding-block: 2rem;
+}
+
+.feed-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+}
+
+.feed-more,
+.link-button {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-size: var(--step-small);
+    color: var(--muted);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+.feed-more { margin-top: 2.5rem; }
+.feed-more:hover,
+.link-button:hover { color: var(--ink); }
+
+.feed-invite {
+    margin-top: 3rem;
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+
+/* ---- one post ---- */
+
+.post-card { display: block; }
+
+.post-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding-bottom: 0.7rem;
+}
+
+.post-author {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: var(--step-small);
+    letter-spacing: -0.01em;
+}
+
+.post-time {
+    color: var(--muted);
+    font-size: var(--step-small);
+}
+
+.mood-chip {
+    margin-left: auto;
+    font-size: 0.75rem;
+    padding: 0.15rem 0.5rem;
+    color: var(--accent-ink);
+    white-space: nowrap;
+}
+.mood-chip--calm       { background: var(--mood-calm); }
+.mood-chip--joyful     { background: var(--mood-joyful); }
+.mood-chip--tense      { background: var(--mood-tense); }
+.mood-chip--melancholy { background: var(--mood-melancholy); }
+.mood-chip--romantic   { background: var(--mood-romantic); }
+.mood-chip--nostalgic  { background: var(--mood-nostalgic); }
+.mood-chip--dark       { background: var(--mood-dark); }
+
+/*
+ * The shape comes from the photo, set inline per post, with 4:5 as the
+ * fallback while anything is unknown. The background shows through as the
+ * bars on a slide whose shape differs from the post's.
+ */
+.post-photo {
+    width: 100%;
+    height: auto;
+    display: block;
+    aspect-ratio: var(--post-ratio, 4 / 5);
+    object-fit: cover;
+    background: var(--bg);
+}
+
+/* The track carries the shape for a carousel; its slides fill it. */
+.gallery-track { aspect-ratio: var(--post-ratio, 4 / 5); }
+.gallery-track .post-photo {
+    aspect-ratio: auto;
+    height: 100%;
+}
+
+.post-body {
+    padding-top: 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.post-caption {
+    margin: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: var(--step-small);
+}
+
+.post-song {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.75rem;
+    align-items: center;
+    background: var(--surface);
+    padding: 0.6rem 0.7rem;
+}
+.post-song .song-cover { width: 40px; height: 40px; }
+.post-song .song-title { font-size: var(--step-small); }
+
+.post-delete {
+    align-self: flex-start;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-size: var(--step-small);
+    color: var(--muted);
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+.post-delete:hover { color: var(--mood-tense); }
+
+.site-end {
+    max-width: var(--feed-width);
+    margin-inline: auto;
+    padding: 2rem var(--margin) 3rem;
+    color: var(--muted);
+}
+
+/* ==================================================================
+   Sign in dialog
+   ================================================================== */
+
+.auth-dialog {
+    border: 0;
+    padding: 0;
+    background: var(--surface);
+    color: var(--ink);
+    width: min(22rem, calc(100vw - 2rem));
+}
+.auth-dialog::backdrop {
+    background: rgb(0 0 0 / 0.6);
+}
+
+.auth-dialog__close-form {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.5rem 0.5rem 0;
+}
+.auth-dialog__close {
+    background: none;
+    border: 0;
+    font: inherit;
+    font-size: var(--step-small);
+    color: var(--muted);
+    cursor: pointer;
+}
+.auth-dialog__close:hover { color: var(--ink); }
+
+.auth-dialog .auth {
+    padding: 0.5rem 1.25rem 1.5rem;
+}
+
+.auth-tabs {
+    display: flex;
+    gap: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+.auth-tab {
+    background: none;
+    border: 0;
+    padding: 0 0 0.35rem;
+    font: inherit;
+    font-size: var(--step-small);
+    color: var(--muted);
+    cursor: pointer;
+}
+.auth-tab.is-active {
+    color: var(--ink);
+    /* A thick bar is a graphic element; a hairline would be a tell. */
+    box-shadow: inset 0 -3px 0 0 var(--accent);
+}
+
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+}
+.auth-form label {
+    font-size: var(--step-small);
+    color: var(--muted);
+    margin-top: 0.6rem;
+}
+.auth-form input {
+    background: var(--bg);
+    border: 0;
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--step-small);
+    padding: 0.6rem 0.7rem;
+}
+.auth-form input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.auth-form .upload-button {
+    margin-top: 1.1rem;
+    text-align: center;
+    border: 0;
+    cursor: pointer;
+}
+
+.field-hint { margin: 0; color: var(--muted); }
+
+.form-message {
+    margin: 0.75rem 0 0;
+    font-size: var(--step-small);
+}
+.form-message.is-error { color: var(--mood-tense); }
+.form-message.is-ok { color: var(--accent); }
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ---- the phone is its own composition ---- */
+
+@media (max-width: 30rem) {
+    /* Edge to edge photos, but text keeps its margin. */
+    .feed { padding-inline: 0; }
+    .feed-state,
+    .feed-invite,
+    .feed-more,
+    .post-meta,
+    .post-body { padding-inline: var(--margin); }
+    .feed-list { gap: 2rem; }
+}
+
+/* ==================================================================
+   Photo carousel
+   ================================================================== */
+
+.gallery { position: relative; }
+
+.gallery-track {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    /* Native swiping, native keyboard scrolling, no JS and no library. */
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+}
+.gallery-track::-webkit-scrollbar { display: none; }
+
+.gallery-slide { scroll-snap-align: center; }
+
+.gallery-count {
+    position: absolute;
+    top: 0.6rem;
+    right: 0.6rem;
+    background: rgb(0 0 0 / 0.65);
+    color: #fff;
+    font-size: 0.75rem;
+    padding: 0.1rem 0.45rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.gallery-dots {
+    display: flex;
+    justify-content: center;
+    gap: 0.35rem;
+    padding-top: 0.6rem;
+}
+
+.gallery-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: 0;
+    padding: 0;
+    background: var(--surface);
+    cursor: pointer;
+}
+.gallery-dot.is-current { background: var(--muted); }
+
+
+/* ==================================================================
+   The song box
+   ------------------------------------------------------------------
+   One fixed-height unit, whatever the song is called. The text column
+   is clipped and scrolls sideways when it overruns, so a long title
+   never changes the shape of the box.
+   ================================================================== */
+
+.song-box {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.75rem;
+    background: var(--surface);
+    padding: 0.6rem 0.7rem;
+    height: 3.75rem;
+    box-sizing: border-box;
+}
+
+.song-box .song-cover {
+    width: 40px;
+    height: 40px;
+    background: var(--surface);
+}
+
+/* minmax(0, 1fr) above plus this is what actually lets the middle column
+   shrink; without it a long title pushes the controls off the card. */
+.song-text {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.1rem;
+}
+
+.song-line {
+    overflow: hidden;
+    white-space: nowrap;
+    line-height: 1.3;
+}
+.song-line.song-title {
+    font-family: var(--font-display);
+    font-weight: 500;
+    font-size: var(--step-small);
+    letter-spacing: -0.01em;
+}
+.song-line.song-artist {
+    color: var(--muted);
+    font-size: 0.75rem;
+}
+
+.song-scroll {
+    display: inline-flex;
+    gap: 2rem;
+    will-change: transform;
+}
+
+/* Two copies side by side, shifted by exactly half the pair, so the loop
+   has no visible jump. */
+.song-line.is-scrolling .song-scroll {
+    animation: song-marquee var(--marquee-duration, 10s) linear infinite;
+}
+.song-line.is-scrolling .song-scroll__copy { flex: none; }
+
+@keyframes song-marquee {
+    from { transform: translateX(0); }
+    to   { transform: translateX(calc(-50% - 1rem)); }
+}
+
+/* Motion here is decoration, not information: the full text is reachable
+   by other means, so switch it off when asked. */
+@media (prefers-reduced-motion: reduce) {
+    .song-line.is-scrolling .song-scroll { animation: none; }
+    .song-line.is-scrolling { text-overflow: ellipsis; }
+}
+
+.song-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: none;
+}
+
+.song-play {
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: 50%;
+    border: 0;
+    padding: 0;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: var(--accent-ink);
+    cursor: pointer;
+}
+.song-play:disabled {
+    background: var(--bg);
+    color: var(--muted);
+    cursor: default;
+}
+.song-box.is-loading .song-play { opacity: 0.6; }
+
+.song-icon {
+    color: var(--muted);
+    display: grid;
+    place-items: center;
+    line-height: 0;
+}
+.song-icon:hover { color: var(--ink); }
+.song-icon--spotify:hover { color: #1DB954; }
+.song-icon--youtube:hover { color: #FF0000; }
+
+/* The Spotify iframe is the audio engine, not the interface. It is kept
+   in the layout (not display:none, which suspends it in some browsers)
+   but takes no space. */
+.song-embed {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    bottom: 0;
+    left: 0;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+}
+/* The iframe Spotify swaps in sizes itself; the wrapper above is what
+   actually keeps it out of the layout. */
+.song-embed iframe {
+    width: 300px;
+    height: 80px;
+    border: 0;
+}
+
+.post-card.is-playing .song-box { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- scrub bar ---- */
+
+.song-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background: var(--bg);
+    cursor: pointer;
+    touch-action: none;
+}
+/* A 4px bar is too thin to grab, so the hit area reaches above it
+   without changing what you see. */
+.song-progress::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 14px;
+}
+.song-progress:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.song-progress__fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    pointer-events: none;
+}
+
+/* ---- dragging the gallery ---- */
+
+.gallery-track { cursor: grab; }
+.gallery-track.is-dragging {
+    cursor: grabbing;
+    /* Stop text and images being selected mid-drag. */
+    user-select: none;
+}
+.gallery-track img { -webkit-user-drag: none; user-select: none; }

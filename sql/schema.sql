@@ -67,7 +67,7 @@ create trigger on_auth_user_created
 create table if not exists public.posts (
     id         uuid primary key default gen_random_uuid(),
     user_id    uuid not null references public.profiles (id) on delete cascade,
-    photos     jsonb not null,  -- an array of { url }, one photo per post for now
+    photos     jsonb not null default '[]'::jsonb,
     caption    text not null default '',
     mood       text not null,
     mood_score real,
@@ -148,4 +148,32 @@ end
 $$;
 
 -- Tell the Data API to re-read the schema straight away.
+notify pgrst, 'reload schema';
+
+
+-- ---------------------------------------------------------------------
+-- Multiple photos per post.
+--
+-- photos is an ordered JSON array of public storage URLs. The old single
+-- photo_url column is folded into it and dropped, so a post is one row
+-- whether it carries one picture or five.
+-- ---------------------------------------------------------------------
+alter table public.posts
+    add column if not exists photos jsonb not null default '[]'::jsonb;
+
+-- Fold any existing single photo into the array, once.
+update public.posts
+   set photos = jsonb_build_array(photo_url)
+ where jsonb_array_length(photos) = 0
+   and photo_url is not null;
+
+alter table public.posts drop column if exists photo_url;
+
+-- A post must have at least one picture, and the cap stops one post
+-- filling the storage bucket.
+alter table public.posts drop constraint if exists posts_photos_count;
+alter table public.posts
+    add constraint posts_photos_count
+    check (jsonb_array_length(photos) between 1 and 10);
+
 notify pgrst, 'reload schema';
