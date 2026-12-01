@@ -78,6 +78,20 @@
             </aside>
 
             <div class="feed-main">
+                <!-- Everyone or only the people you follow. Signed in only,
+                     since signed out you follow nobody. -->
+                <div class="feed-tabs" role="tablist" aria-label="Whose posts" data-feed-tabs data-auth="in" hidden>
+                    <button type="button" class="feed-tab" role="tab" data-feed-tab="everyone" aria-selected="true">Everyone</button>
+                    <button type="button" class="feed-tab" role="tab" data-feed-tab="following" aria-selected="false">Following</button>
+                </div>
+
+                <!-- On the Following tab: new people to follow. Filled by home.js. -->
+                <section class="suggest" aria-labelledby="suggest-title" data-suggest hidden>
+                    <h2 class="suggest__title" id="suggest-title">People to follow</h2>
+                    <p class="suggest__hint" data-suggest-hint></p>
+                    <ul class="people suggest__list" data-suggest-list></ul>
+                </section>
+
                 <!-- Shown while the feed is filtered to one person (tap a face). -->
                 <div class="feed-filter" data-feed-filter hidden>
                     <span class="feed-filter__name" data-filter-name></span>

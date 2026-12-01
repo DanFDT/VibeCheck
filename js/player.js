@@ -115,11 +115,16 @@ export function canPlay(song) {
  * milliseconds), so the rest of this file never needs to know which kind
  * of song it is playing.
  */
-function createAudioController(url) {
+function createAudioController(url, { onError } = {}) {
     const audio = new Audio();
     audio.preload = 'none';
     audio.src = url;
     const updates = [];
+    // The file itself failed (gone, blocked, cut off): say so, rather than
+    // leaving a card that waits for a song that will never come.
+    audio.addEventListener('error', () => {
+        if (onError && audio.getAttribute('src')) onError(audio.error);
+    });
 
     const emit = () => {
         const data = {
@@ -138,8 +143,10 @@ function createAudioController(url) {
             if (name === 'ready') listener();
             else if (name === 'playback_update') updates.push(listener);
         },
+        // Returns the browser's promise, so the caller can tell "refused
+        // because there was no tap yet" apart from success.
         play() {
-            audio.play().catch((err) => console.warn('[vibecheck] preview would not play:', err));
+            return audio.play();
         },
         pause() { audio.pause(); },
         preload() {
@@ -205,11 +212,15 @@ async function ensureController(entry) {
             }
 
             const IFrameAPI = await loadSpotifyApi();
-            await new Promise((resolve) => {
+            await new Promise((resolve, reject) => {
+                // If the embed never comes up, give up after a while
+                // instead of leaving this song stuck "loading" for good.
+                const giveUp = setTimeout(() => reject(new Error('Spotify embed did not load')), 10000);
                 IFrameAPI.createController(
                     entry.host,
                     { uri: entry.trackUri, width: '100%', height: 80 },
                     (controller) => {
+                        clearTimeout(giveUp);
                         entry.controller = controller;
                         entry.kind = 'spotify';
 
@@ -246,11 +257,15 @@ async function resolvePreview(entry) {
     if (entry.previewUrl || entry.noPreview || !entry.song) return;
     const url = await findPreview(entry.song);
     if (url) entry.previewUrl = url;
-    else entry.noPreview = true;
+    else if (url === null) entry.noPreview = true;
+    // undefined: the lookup failed on the network. Leave both unset so the
+    // next play or warm asks again.
 }
 
 function useAudio(entry) {
-    const controller = createAudioController(entry.previewUrl);
+    const controller = createAudioController(entry.previewUrl, {
+        onError: (err) => previewBroke(entry, err),
+    });
     entry.kind = 'audio';
     entry.ready = Promise.resolve();
     listenForUpdates(entry, controller);
@@ -295,6 +310,13 @@ function listenForUpdates(entry, controller) {
         entry.position = (data.position || 0) / 1000;
         entry.duration = (data.duration || 0) / 1000;
         entry.reportedAt = performance.now();
+        // The safety net: only the active song may make a sound. A song
+        // that starts after the page has already moved on is stopped the
+        // moment it reports, however it got started.
+        if (!paused && activeEntry !== entry) {
+            try { controller.pause(); } catch (err) { /* ignore */ }
+            return;
+        }
         if (!paused) entry.started = true;
         // An <audio> preview reports itself paused at the very end.
         if (paused && entry.duration && entry.position >= entry.duration - 0.5 && loopIfEnded(entry, entry.position)) return;
@@ -367,7 +389,8 @@ function loopIfEnded(entry, position) {
     entry.reportedAt = now;
     try {
         entry.controller.seek(0);
-        entry.controller.play();
+        const attempt = entry.controller.play();
+        if (attempt && typeof attempt.catch === 'function') attempt.catch(() => {});
     } catch (err) {
         console.warn('[vibecheck] could not loop the song:', err);
     }
@@ -383,13 +406,17 @@ function pauseOthers(except) {
     for (const entry of entries.values()) {
         if (entry === except) continue;
         const wasOn = entry.state === 'playing' || entry.state === 'loading';
-        if (entry.controller && wasOn) {
+        // Pause every other song, not only the ones that say they are
+        // playing: a song asked to play a moment ago has not reported it
+        // yet, and skipping it is how two songs ended up playing at once.
+        if (entry.controller) {
             try { entry.controller.pause(); } catch (err) { /* already gone */ }
         }
         entry.el.classList.remove('is-playing');
 
-        // A feed card that scrolls away starts over next time.
-        if (entry.follow && (wasOn || entry.position)) {
+        // A feed card that scrolls away, or a song in a list when another
+        // is tapped, starts over next time.
+        if (entry.restart && (wasOn || entry.position)) {
             if (entry.controller) {
                 try { entry.controller.seek(0); } catch (err) { /* ignore */ }
             }
@@ -423,12 +450,18 @@ async function startEntry(entry) {
     }
 
     try {
-        controller.play();
+        const attempt = controller.play();
+        if (attempt && typeof attempt.catch === 'function') {
+            attempt.catch((err) => playRefused(entry, err));
+        }
         // The embed can come up paused even after play(); nudge it once
         // rather than leaving a card that claims to be playing silence.
         setTimeout(() => {
-            if (activeEntry === entry && entry.state !== 'playing') {
-                try { controller.play(); } catch (err) { /* ignore */ }
+            if (activeEntry === entry && entry.state !== 'playing' && unlocked) {
+                try {
+                    const again = controller.play();
+                    if (again && typeof again.catch === 'function') again.catch(() => {});
+                } catch (err) { /* ignore */ }
             }
         }, 900);
         // Still silent a while later means Spotify will not play this track
@@ -473,6 +506,45 @@ async function fallBackToPreview(entry) {
     if (activeEntry === entry) await startEntry(entry);
 }
 
+/*
+ * The browser said no. NotAllowedError means there has not been a tap
+ * the browser counts yet, so this is not a broken song: go back to
+ * "locked", show the mute button as silent, and start again on the next
+ * real tap. Anything else is logged and the card stops spinning.
+ */
+function playRefused(entry, err) {
+    if (err && err.name === 'NotAllowedError') {
+        unlocked = false;
+        document.body.classList.remove('audio-unlocked');
+        watchForUnlock.watching = false;
+        watchForUnlock();
+        document.dispatchEvent(new CustomEvent(MUTE_EVENT));
+        report(entry, 'paused');
+        return;
+    }
+    if (err && err.name === 'AbortError') return;   // paused or swapped before it began
+    console.warn('[vibecheck] preview would not play:', err);
+    report(entry, 'paused');
+}
+
+/*
+ * The preview file failed to load. Try Spotify for it if there is a
+ * track, otherwise mark the song as unplayable.
+ */
+async function previewBroke(entry, err) {
+    console.warn('[vibecheck] preview failed to load:', entry.previewUrl, err);
+    if (!entries.has(entry.el)) return;
+    try { entry.controller.destroy(); } catch (e) { /* already gone */ }
+    entry.controller = null;
+    entry.previewUrl = null;
+    entry.noPreview = true;
+    if (!entry.trackUri) {
+        report(entry, 'failed');
+        return;
+    }
+    if (activeEntry === entry && unlocked) await startEntry(entry);
+}
+
 async function setActive(entry) {
     if (activeEntry === entry) return;
     activeEntry = entry;
@@ -492,21 +564,86 @@ function unlock() {
     if (activeEntry) startEntry(activeEntry);
 }
 
+/*
+ * Browsers only allow sound after a gesture they count as one: a key, a
+ * mouse press, or a finger lifting off the screen. A finger touching down
+ * is not enough, which is why listening for pointerdown left phones
+ * unlocked on paper but refused in practice. These are the events that
+ * do count. A scroll never counts, on any browser.
+ */
+const UNLOCK_EVENTS = ['click', 'keydown', 'touchend', 'mousedown'];
+
+function onGesture(event) {
+    if (event.type === 'keydown' && event.key === 'Escape') return;   // Escape does not count
+    for (const name of UNLOCK_EVENTS) document.removeEventListener(name, onGesture, true);
+    watchForUnlock.watching = false;
+    unlock();
+}
+
 function watchForUnlock() {
     if (unlocked || watchForUnlock.watching) return;
     watchForUnlock.watching = true;
-    document.addEventListener('pointerdown', unlock, { once: true });
-    document.addEventListener('keydown', unlock, { once: true });
+    for (const name of UNLOCK_EVENTS) document.addEventListener(name, onGesture, true);
 }
 
-/* The feed card covering the most of the screen, if any covers enough. */
+/*
+ * Which feed card should be playing.
+ *
+ * Each card on screen gets a score: how much of it is visible, out of as
+ * much of it as could ever be visible. A card taller than the screen
+ * counts as fully there once it fills the screen, so a tall post is not
+ * stuck below the bar. The best score wins, if it is at least
+ * VISIBLE_ENOUGH.
+ *
+ * At the very bottom of the page the last post can never scroll up any
+ * further, so it might never reach that bar, and the post above it would
+ * keep playing. When the page is scrolled to the end, the lowest card on
+ * screen wins as long as a fair part of it shows.
+ */
+const BOTTOM_ENOUGH = 0.3;
+
 function pickBest() {
+    const viewHeight = window.innerHeight;
+    const doc = document.documentElement;
+    const atBottom = window.scrollY + viewHeight >= doc.scrollHeight - 4;
+
     let best = null;
+    let bestScore = 0;
+    let lowest = null;
     for (const entry of entries.values()) {
-        if (!entry.follow) continue;
-        if (!best || (entry.ratio || 0) > (best.ratio || 0)) best = entry;
+        if (!entry.follow || !(entry.ratio > 0)) continue;
+        const box = entry.el.getBoundingClientRect();
+        const visible = Math.min(box.bottom, viewHeight) - Math.max(box.top, 0);
+        if (visible <= 0 || box.height <= 0) continue;
+        const score = visible / Math.min(box.height, viewHeight);
+        if (score > bestScore) {
+            best = entry;
+            bestScore = score;
+        }
+        if (!lowest || box.top > lowest.top) lowest = { entry, top: box.top, score };
     }
-    if (best && (best.ratio || 0) >= VISIBLE_ENOUGH) setActive(best);
+
+    if (atBottom && lowest && lowest.score >= BOTTOM_ENOUGH) {
+        setActive(lowest.entry);
+        return;
+    }
+    if (best && bestScore >= VISIBLE_ENOUGH) setActive(best);
+}
+
+/*
+ * The observer only reports when a card crosses one of its thresholds, so
+ * the last stretch of scrolling to the bottom can pass without a report.
+ * A scroll listener, at most once a frame, checks again.
+ */
+let pickQueued = false;
+function schedulePick() {
+    if (pickQueued) return;
+    pickQueued = true;
+    requestAnimationFrame(() => {
+        pickQueued = false;
+        if (activeEntry && !activeEntry.follow) return;
+        pickBest();
+    });
 }
 
 /* Sees cards up to a screen and a half before they arrive, to warm them. */
@@ -535,6 +672,8 @@ function makeObserver() {
         if (activeEntry && !activeEntry.follow) return;
         pickBest();
     }, { threshold: [0, 0.25, 0.5, 0.6, 0.75, 1] });
+    window.addEventListener('scroll', schedulePick, { passive: true });
+    window.addEventListener('resize', schedulePick, { passive: true });
     return observer;
 }
 
@@ -608,13 +747,13 @@ export function durationOf(card) {
  * choices wants the opposite, nothing playing until its button is pressed,
  * so { follow: false } registers the card for its play button only.
  */
-export function registerPost(card, host, song, onState, { follow = true, ignoreMute = false } = {}) {
+export function registerPost(card, host, song, onState, { follow = true, ignoreMute = false, restart = follow } = {}) {
     if (!canPlay(song) || !host) return false;
     const trackUri = trackUriFrom(song.spotify);
     const previewUrl = song.preview || null;
 
     entries.set(card, {
-        el: card, host, trackUri, previewUrl, song, follow, ignoreMute,
+        el: card, host, trackUri, previewUrl, song, follow, ignoreMute, restart,
         controller: null, building: null,
         ratio: 0, state: 'idle', onState,
         position: 0, duration: 0,

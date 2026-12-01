@@ -65,11 +65,14 @@ export async function searchItunes(query, { limit = 8, signal } = {}) {
     return songs;
 }
 
-// "SOMEBODY (feat. X)" and "Somebody" are the same song for this purpose.
-// Letters and digits of any language count, so Korean titles compare too.
+// "SOMEBODY (feat. X)", "Somebody - 2019 Remaster" and "Somebody" are the
+// same song for this purpose, and so are "ROSÉ" and "ROSE": accents come
+// off (NFKD splits é into e plus a mark, and the mark is dropped). Letters
+// and digits of any language count, so Korean titles compare too.
 function simplify(text) {
-    return String(text || '').toLowerCase()
+    return String(text || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
         .replace(/\(.*?\)|\[.*?\]/g, '')
+        .split(' - ')[0]
         .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim();
 }
@@ -117,7 +120,9 @@ export async function findPreview(song) {
         url = match ? match.preview : null;
     } catch (err) {
         console.warn('[vibecheck] preview lookup failed:', err);
-        return null;   // not cached, so a later try can still succeed
+        // undefined, not null: "could not ask", so the player tries again
+        // later instead of deciding this song has no preview.
+        return undefined;
     }
     previewCache.set(key, url);
     return url;

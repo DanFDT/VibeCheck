@@ -389,8 +389,10 @@ export async function countPosts(userId) {
  * How many posts are newer than a moment. HEAD with count=exact asks for
  * the count only, no rows, so checking every minute costs next to nothing.
  */
-export async function countPostsSince(iso) {
+export async function countPostsSince(iso, userIds = null) {
     const query = new URLSearchParams({ select: 'id', created_at: `gt.${iso}` });
+    // On the Following tab, only posts by those people count as new.
+    if (userIds) query.set('user_id', `in.(${userIds.join(',')})`);
     const response = await fetch(`${SUPABASE_URL}/rest/v1/posts?${query}`, {
         method: 'HEAD',
         headers: { ...baseHeaders(), Prefer: 'count=exact' },
@@ -534,6 +536,22 @@ export async function searchProfiles(text, { limit = 20, signal } = {}) {
         limit: String(limit),
     });
     const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles?${query}`, { headers: baseHeaders(), signal });
+    if (!response.ok) throw await readError(response);
+    return response.json();
+}
+
+/*
+ * People to follow: the newest accounts, so someone who just joined shows
+ * up for everyone else straight away. The caller drops yourself and anyone
+ * you already follow, which is why it asks for a few more than it shows.
+ */
+export async function listNewProfiles({ limit = 20 } = {}) {
+    const query = new URLSearchParams({
+        select: 'id,display_name,username,avatar_url',
+        order: 'created_at.desc',
+        limit: String(limit),
+    });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles?${query}`, { headers: baseHeaders() });
     if (!response.ok) throw await readError(response);
     return response.json();
 }

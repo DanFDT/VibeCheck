@@ -88,7 +88,8 @@ function buildDialog() {
     return { dialog, input, status, list };
 }
 
-function renderPerson(person) {
+/* One person row; the Following tab's suggestions use it too. */
+export function renderPerson(person) {
     const item = document.createElement('li');
 
     const link = document.createElement('a');

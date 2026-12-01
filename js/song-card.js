@@ -86,12 +86,16 @@ function serviceLink(href, name, iconName) {
 
 /*
  * Builds the card. `card` is the post element the player watches; pass it
- * so the play button can drive that post's track. Leave it out (the
- * compose page) and the card renders without a play button.
+ * so the play button can drive that post's track. Leave it out and the
+ * card renders without a play button.
+ *
+ * tapToPlay (the song list on the New post page): no play button at all.
+ * The whole box is the control, tap it to hear the song and tap again to
+ * stop, and while it plays a few moving bars sit over the cover.
  */
-export function renderSongCard(song, mood, { card = null } = {}) {
+export function renderSongCard(song, mood, { card = null, tapToPlay = false } = {}) {
     const box = document.createElement('div');
-    box.className = 'song-box';
+    box.className = 'song-box' + (tapToPlay ? ' song-box--tap' : '');
 
     // --- cover ---
     const cover = document.createElement('div');
@@ -104,6 +108,14 @@ export function renderSongCard(song, mood, { card = null } = {}) {
         art.loading = 'lazy';
         art.addEventListener('error', () => art.remove());
         cover.appendChild(art);
+    }
+    if (tapToPlay) {
+        // Three bars that bounce while the song plays (CSS animates them).
+        const bars = document.createElement('span');
+        bars.className = 'song-bars';
+        bars.setAttribute('aria-hidden', 'true');
+        bars.append(document.createElement('i'), document.createElement('i'), document.createElement('i'));
+        cover.appendChild(bars);
     }
 
     // --- text ---
@@ -118,7 +130,7 @@ export function renderSongCard(song, mood, { card = null } = {}) {
     controls.className = 'song-controls';
 
     let play = null;
-    if (card) {
+    if (card && !tapToPlay) {
         play = document.createElement('button');
         play.type = 'button';
         play.className = 'song-play';
@@ -135,6 +147,25 @@ export function renderSongCard(song, mood, { card = null } = {}) {
     if (song.youtube) controls.appendChild(serviceLink(song.youtube, 'YouTube', 'youtube'));
 
     box.append(cover, text, controls);
+
+    if (card && tapToPlay) {
+        box.tabIndex = 0;
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-pressed', 'false');
+        box.setAttribute('aria-label', `Listen to ${song.title || 'this song'} by ${song.artist || 'unknown artist'}`);
+        box.addEventListener('click', (event) => {
+            // The Spotify / YouTube links and the progress line do their
+            // own thing.
+            if (event.target.closest('a, .song-progress')) return;
+            togglePlay(card);
+        });
+        box.addEventListener('keydown', (event) => {
+            if (event.target !== box) return;
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            togglePlay(card);
+        });
+    }
 
     // The Spotify iframe lives here. It is the audio engine, not the
     // interface, so it is collapsed and the card's own button drives it.
@@ -191,6 +222,7 @@ export function renderSongCard(song, mood, { card = null } = {}) {
             if (duration > 0) seekTo(card, fraction * duration);
         };
 
+        progress.addEventListener('click', (event) => event.stopPropagation());
         progress.addEventListener('pointerdown', (event) => {
             event.stopPropagation();
             scrubbing = true;
@@ -234,6 +266,14 @@ export function renderSongCard(song, mood, { card = null } = {}) {
     let shownState = null;
     box.setPlayState = (state, detail) => {
         if (detail && box.setProgress) box.setProgress(detail.position || 0, detail.duration || 0);
+        if (tapToPlay && state !== shownState) {
+            shownState = state;
+            box.classList.toggle('is-loading', state === 'loading');
+            box.classList.toggle('is-sounding', state === 'playing');
+            box.setAttribute('aria-pressed', String(state === 'playing'));
+            if (state === 'failed') box.classList.add('song-box--no-preview');
+            return;
+        }
         if (!play || state === shownState) return;
         shownState = state;
         box.classList.toggle('is-loading', state === 'loading');

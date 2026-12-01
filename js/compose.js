@@ -51,15 +51,19 @@ const MOOD_PROMPTS = {
     dark:       ['a dark photo taken at night', 'a photo of a city at night with lights', 'a moody dark shadowy photo'],
 };
 
-// Below this raw sigmoid score the model is not recognising any mood, it is
-// just ranking noise. Without this the page always names a confident winner,
-// because dividing by the sum turns any seven numbers into tidy percentages.
+// Below this raw sigmoid score the model is not really recognising any mood,
+// only ranking the seven by which is least wrong (food, a desk, a pet).
+// The page still goes with the closest one, so there are always songs to
+// pick from, but it says "closest" instead of pretending to be sure, and
+// the mood can be changed with one tap.
 //
 // Measured on the sample set: real matches run from 7.0e-4 (the weakest) up
 // to 7.7e-1, while random noise tops out at 2.1e-4 and a page of text at
-// 4.9e-5. Treat it as a guard against obvious nonsense rather than a real
-// confidence measure.
+// 4.9e-5.
 const CONFIDENCE_FLOOR = 3e-4;
+
+// The order the mood choices are listed in, warm to cool to dark.
+const MOOD_CHOICES = ['joyful', 'romantic', 'calm', 'nostalgic', 'melancholy', 'tense', 'dark'];
 
 // One flat list goes to the model; the Map takes each prompt back to its mood.
 const MOOD_LABELS = Object.values(MOOD_PROMPTS).flat();
@@ -139,14 +143,17 @@ const SEARCH_LIMIT = 8;
 
 let photos = [];              // the picked files, in order; the mood is read from the first
 let previewUrls = [];         // object URLs for those files, same order
-let photoMood = null;         // the mood the model read, or null if it was unsure
+let photoMood = null;         // the closest mood the model read, or null if it could not run
 let photoMoodScore = null;
-let moodGuess = 'calm';      // the closest mood even when the model was unsure
+let moodGuess = 'calm';      // kept for a searched song when nothing else is known
+let selectedMood = null;      // the mood the songs come from: the model's, or the one tapped
+let moodPicked = false;       // true once the mood was changed by hand
 let chosenSong = null;
 let chosenSongMood = null;    // the mood the chosen song is filed under
 let suggestions = [];         // the recommended queue for this photo
 let suggestionsShown = 0;
 let readToken = 0;            // bumps on every new photo, so a slow read of an old one is ignored
+let prepared = null;          // the upload-sized copies, being made in the background
 
 /* ---- step 1: the photo ---- */
 
@@ -204,9 +211,54 @@ function handleFiles(files) {
     releasePreviews();
     photos = images.slice(0, MAX_PHOTOS);
     previewUrls = photos.map((file) => URL.createObjectURL(file));
+    prepared = null;
 
-    showPhotos();
-    readMood();
+    // Move on to the next screen straight away, with a placeholder where
+    // the photo goes, instead of a page that seems to ignore the tap.
+    showPlaceholder();
+    // Clear the last photo's mood and songs now, so they never show under
+    // the new photo while it opens.
+    readToken += 1;
+    suggestions = [];
+    chooseSong(null, null);
+    renderSongs();
+    setMood('Reading the mood...', 'busy');
+    pickForm.hidden = true;
+    flow.hidden = false;
+    postStatus.hidden = true;
+
+    // The photos get to paint before the mood model starts: the model's
+    // work holds up the page while it runs, so starting it first is what
+    // made the photo seem slow to appear.
+    const picked = photos;
+    showPhotos().then(() => afterPaint()).then(() => {
+        if (photos === picked) readMood();
+    });
+}
+
+/* Resolves after the browser has drawn the next frame. */
+function afterPaint() {
+    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
+
+function showPlaceholder() {
+    const box = document.createElement('div');
+    box.className = 'flow__placeholder';
+    box.setAttribute('aria-label', 'Loading your photo');
+    flowGallery.replaceChildren(box);
+}
+
+/*
+ * The copies that will be uploaded (about 1440px, about 250 KB each).
+ * Made once, in the background while a song is being picked, so pressing
+ * Post does not have to wait for it. Started on first use otherwise.
+ */
+function preparePhotos() {
+    if (!prepared) {
+        const files = photos;
+        prepared = Promise.all(files.map((file) => resizeImage(file)));
+    }
+    return prepared;
 }
 
 /*
@@ -222,10 +274,6 @@ async function showPhotos() {
 
     const gallery = renderGallery(urls.map((url, i) => ({ url, ...sizes[i] })), 'Your photo');
     flowGallery.replaceChildren(gallery);
-
-    pickForm.hidden = true;
-    flow.hidden = false;
-    postStatus.hidden = true;
 }
 
 function releasePreviews() {
@@ -238,9 +286,12 @@ function startOver() {
     releasePreviews();
     flowGallery.replaceChildren();
     photos = [];
+    prepared = null;
     photoMood = null;
     photoMoodScore = null;
     moodGuess = 'calm';
+    selectedMood = null;
+    moodPicked = false;
     suggestions = [];
     chooseSong(null, null);
     searchInput.value = '';
@@ -259,12 +310,59 @@ function setMood(text, kind = '') {
     moodLine.textContent = text;
 }
 
-function showMoodChip(mood) {
-    moodLine.className = 'flow__mood';
-    const chip = document.createElement('span');
-    chip.className = `mood-chip mood-chip--${mood}`;
-    chip.textContent = formatMood(mood);
-    moodLine.replaceChildren(chip);
+/*
+ * The seven moods as a row of chips, the selected one filled. The model
+ * picks the first selection; a tap on any other chip swaps the songs to
+ * that mood. One listener on the row handles every chip.
+ */
+function showMoodPicker(caption) {
+    moodLine.className = 'flow__mood flow__mood--pick';
+
+    const label = document.createElement('span');
+    label.className = 'mood-pick__label';
+    label.textContent = caption;
+
+    const row = document.createElement('div');
+    row.className = 'mood-pick';
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', 'Mood');
+    for (const mood of MOOD_CHOICES) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = `mood-pick__chip mood-chip mood-chip--${mood}`;
+        chip.dataset.mood = mood;
+        chip.setAttribute('role', 'radio');
+        chip.setAttribute('aria-checked', String(mood === selectedMood));
+        chip.textContent = formatMood(mood);
+        row.appendChild(chip);
+    }
+    moodLine.replaceChildren(label, row);
+}
+
+moodLine.addEventListener('click', (event) => {
+    const chip = event.target.closest('.mood-pick__chip');
+    if (!chip || chip.dataset.mood === selectedMood) return;
+    pickMood(chip.dataset.mood);
+});
+
+async function pickMood(mood) {
+    const token = readToken;
+    selectedMood = mood;
+    moodPicked = mood !== photoMood;
+    for (const chip of moodLine.querySelectorAll('.mood-pick__chip')) {
+        chip.setAttribute('aria-checked', String(chip.dataset.mood === mood));
+    }
+    const label = moodLine.querySelector('.mood-pick__label');
+    if (label) label.textContent = 'Mood';
+
+    // New suggestions from this mood alone, and the top one chosen, unless
+    // a searched song was already picked on purpose.
+    const keepChoice = chosenSong && searchInput.value.trim();
+    suggestions = await recommend([{ mood, score: 1 }]);
+    if (token !== readToken) return;
+    suggestionsShown = 0;
+    if (!keepChoice) chooseSong(null, null);
+    renderSongs();
 }
 
 async function readMood() {
@@ -290,7 +388,18 @@ async function readMood() {
         if (token !== readToken) return;
         setMood('Reading the mood...', 'busy');
 
-        const raw = await classifier(previewUrls[0], MOOD_LABELS);
+        // The model looks at 224 x 224 pixels, so a 12 megapixel phone
+        // photo is mostly wasted work. A small copy reads the same mood in
+        // a fraction of the time.
+        const small = await resizeImage(photos[0], { maxEdge: 448, quality: 0.9 });
+        if (token !== readToken) return;
+        const smallUrl = URL.createObjectURL(small.file);
+        let raw;
+        try {
+            raw = await classifier(smallUrl, MOOD_LABELS);
+        } finally {
+            URL.revokeObjectURL(smallUrl);
+        }
         if (token !== readToken) return;
 
         // SigLIP scores every prompt on its own with a sigmoid, so the scores
@@ -309,26 +418,31 @@ async function readMood() {
         console.log('[vibecheck] mood scores:', scored);
         moodGuess = scored[0].mood;
 
-        // Recommending from scores this low would be picking songs off
-        // noise. Searching still works, and the song decides the mood.
-        if (scored[0].score < CONFIDENCE_FLOOR) {
-            setMood('Could not read a mood. Search for a song.', 'unsure');
-            return;
-        }
-
+        // Always go with the closest mood, sure or not. When the model is
+        // unsure (food, objects), say "closest" and let the chips fix it.
         photoMood = scored[0].mood;
         photoMoodScore = scored[0].score;
-        showMoodChip(photoMood);
+        selectedMood = photoMood;
+        moodPicked = false;
+        const sure = scored[0].score >= CONFIDENCE_FLOOR;
+        showMoodPicker(sure ? 'Mood' : 'Closest mood');
 
-        suggestions = await recommend(scored);
+        // When unsure, the runners-up are noise too, so draw from the
+        // closest mood alone rather than the whole spread.
+        suggestions = await recommend(sure ? scored : [{ mood: photoMood, score: 1 }]);
         if (token !== readToken) return;
         suggestionsShown = 0;
         renderSongs();
+
+        // Now the page is idle while a song is chosen: shrink the photos
+        // for upload in the meantime.
+        preparePhotos();
     } catch (err) {
         unsubscribe();
         if (token !== readToken) return;
         console.error('[vibecheck] mood read failed:', err);
-        setMood('Could not read a mood. Search for a song.', 'unsure');
+        // The model could not run at all: hand the choice to the person.
+        showMoodPicker('Pick a mood');
     }
 }
 
@@ -398,7 +512,7 @@ async function renderSearch(query) {
         const results = await searchSongs(query);
         if (token !== searchToken) return;
         // A searched song has no mood of its own, so it wears the photo's.
-        const mood = photoMood || moodGuess;
+        const mood = selectedMood || moodGuess;
         showItems(results.map((song) => songItem(song, mood)));
         songEmpty.textContent = `No songs found for "${query}".`;
         songEmpty.hidden = results.length > 0;
@@ -444,10 +558,10 @@ function songItem(song, mood) {
     item.className = 'song-card';
     item.songRef = song;
 
-    // Passing the item as the card gives the box a play button and a
-    // progress line, the same as on the feed.
-    const box = renderSongCard(song, mood, { card: item });
-    const preview = registerPost(item, box.embedHost, song, box.setPlayState, { follow: false, ignoreMute: true });
+    // Tap the song itself to hear it; tapping another one stops this one
+    // and puts it back to the start (restart).
+    const box = renderSongCard(song, mood, { card: item, tapToPlay: true });
+    const preview = registerPost(item, box.embedHost, song, box.setPlayState, { follow: false, ignoreMute: true, restart: true });
     if (!preview) box.classList.add('song-box--no-preview');
 
     const pick = document.createElement('button');
@@ -516,10 +630,10 @@ postForm.addEventListener('submit', async (event) => {
     if (photos.length === 0) return fail('Pick a photo first.');
     if (!chosenSong) return fail('Pick a song first.');
 
-    // The post's mood describes the photo. When the model was unsure, the
-    // song's mood stands in: from the built in list that is the mood it is
-    // filed under, and a searched song wears the model's closest guess.
-    const mood = photoMood || chosenSongMood || moodGuess;
+    // The post's mood is the one on screen: the model's closest, or the
+    // one tapped. Only if the model never ran and nothing was tapped does
+    // the chosen song's mood stand in.
+    const mood = selectedMood || chosenSongMood || moodGuess;
 
     submitButton.disabled = true;
     postStatus.hidden = true;
@@ -528,7 +642,7 @@ postForm.addEventListener('submit', async (event) => {
         // Shrink every photo first (about 4 MB down to about 250 KB), which
         // also gives the final pixel size to store with the post.
         submitButton.textContent = 'Preparing';
-        const resized = await Promise.all(photos.map((file) => resizeImage(file)));
+        const resized = await preparePhotos();
 
         // A photo the browser could not decode went through unchanged and
         // unmeasured, so measure that one from its local preview instead.
@@ -551,7 +665,8 @@ postForm.addEventListener('submit', async (event) => {
             photos: photoUrls.map((url, i) => ({ url, w: sizes[i].w, h: sizes[i].h })),
             caption: captionInput.value.trim(),
             mood,
-            moodScore: photoMoodScore,
+            // The score belongs to the model's mood, not one picked by hand.
+            moodScore: moodPicked ? null : photoMoodScore,
             // Store the song on the post rather than only its id, so the
             // feed renders without a second lookup and a post keeps the
             // song it was made with even if songs.json changes later.

@@ -4,14 +4,12 @@
  * Turns a ranked list of moods into song recommendations.
  *
  * A note on the ranking, because it is easy to assume more is happening here
- * than actually is. Every song in data/songs.json carries valence and energy,
- * but those two numbers are derived from the song's own mood label: every
- * track inside one mood sits within 0.025 of the same point, and danceability
- * and acousticness are the same constant on all 2011 rows. So ranking songs by
- * distance in valence/energy space would be sorting by rounding noise.
+ * than actually is. Each song in data/songs.json has a title, artist, mood
+ * label, release year, cover, links and a 30 second preview. There are no
+ * audio features, so there is no distance between songs to rank by.
  *
- * The honest signals in the data are the mood label, the release year, and
- * the links. So the matching works like this:
+ * The signals in the data are the mood label and the release year. So the
+ * matching works like this:
  *
  *   1. The image's mood scores decide how many songs come from each mood,
  *      which uses the whole distribution rather than only the top mood.

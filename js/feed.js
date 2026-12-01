@@ -24,11 +24,17 @@ import { icon } from './icons.js';
 import { toast } from './toast.js';
 import { renderLikeButton } from './likes.js';
 import { copyPostLink } from './share.js';
+import { renderFollowButton } from './follows.js';
 import { renderPostMenu } from './post-menu.js';
 
 const PAGE_SIZE = 10;
 
-export function createFeed({ list, columns, state, more, userId = null, emptyText, onPosts, windowHours = null }) {
+/*
+ * userIds, when given, is a function returning whose posts to show (the
+ * Following tab). It is asked again on every page, so following someone
+ * new counts from the next reset without rebuilding the feed.
+ */
+export function createFeed({ list, columns, state, more, userId = null, userIds = null, emptyText, onPosts, windowHours = null }) {
     let oldest = null;
 
     // With windowHours set, only posts newer than that count. The window is
@@ -58,6 +64,11 @@ export function createFeed({ list, columns, state, more, userId = null, emptyTex
         if (onPosts) onPosts([...loaded.values()].map((item) => item.post));
     }
 
+    function emptyMessage() {
+        const text = typeof emptyText === 'function' ? emptyText() : emptyText;
+        return text || 'No posts yet.';
+    }
+
     function setState(text) {
         if (!state) return;
         state.textContent = text || '';
@@ -70,7 +81,8 @@ export function createFeed({ list, columns, state, more, userId = null, emptyTex
         if (more) more.disabled = true;
 
         try {
-            const rows = await listPosts({ limit: PAGE_SIZE, before: oldest, after: windowStart, userId });
+            const ids = userIds ? userIds() : null;
+            const rows = await listPosts({ limit: PAGE_SIZE, before: oldest, after: windowStart, userId, userIds: ids });
 
             if (rows.length < PAGE_SIZE) done = true;
             if (rows.length > 0) oldest = rows[rows.length - 1].created_at;
@@ -92,7 +104,7 @@ export function createFeed({ list, columns, state, more, userId = null, emptyTex
             notify();
 
             if (seen.size === 0) {
-                setState(emptyText || 'No posts yet.');
+                setState(emptyMessage());
             } else {
                 setState('');
             }
@@ -120,7 +132,7 @@ export function createFeed({ list, columns, state, more, userId = null, emptyTex
             }
             seen.delete(post.id);
             loaded.delete(post.id);
-            if (seen.size === 0) setState(emptyText || 'No posts yet.');
+            if (seen.size === 0) setState(emptyMessage());
             notify();
             toast('Post deleted');
             return true;
@@ -331,6 +343,13 @@ export function renderPost(post, { onDelete, onPlayState } = {}) {
     mood.textContent = formatMood(post.mood);
 
     meta.append(avatar, who, when, mood);
+
+    // Follow the author right from their post; nothing on your own.
+    const followButton = renderFollowButton(post.user_id);
+    if (followButton) {
+        followButton.classList.add('follow-button--small');
+        meta.appendChild(followButton);
+    }
 
     // --- like, under the photo ---
     const actions = document.createElement('div');
