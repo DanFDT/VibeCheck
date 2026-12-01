@@ -154,7 +154,11 @@ function createAudioController(url, { onError } = {}) {
             audio.load();
         },
         seek(seconds) { audio.currentTime = seconds; },
-        setVolume(fraction) { audio.volume = fraction; },
+        setVolume(fraction) {
+            audio.volume = fraction;
+            // iOS Safari ignores audio.volume (it's read-only there); muted is respected.
+            audio.muted = fraction === 0;
+        },
         destroy() {
             audio.pause();
             audio.removeAttribute('src');
