@@ -201,6 +201,19 @@ export function paintSoundButton(button) {
     button.setAttribute('aria-pressed', String(silent));
 }
 
+/*
+ * A feed card, top to bottom:
+ *
+ *   [note] Song title - Artist          [mute]
+ *   ======== how far into the song =========
+ *   [ photo ]
+ *   DanFD the caption, up to two lines...
+ *   * CALM  28m                        [heart]
+ *
+ * The song sits on top because it is what plays while the card fills
+ * the screen; the caption reads after the name, the way a post reads
+ * out loud ("DanFD: sunset walk").
+ */
 export function renderGridCard(post) {
     const photos = normalisePhotos(post);
     const song = post.song || {};
@@ -212,6 +225,32 @@ export function renderGridCard(post) {
     tile.dataset.postId = post.id;
     tile.dataset.userId = post.user_id;
     tile.dataset.songTitle = title;
+
+    // --- song, on top ---
+    const top = document.createElement('div');
+    top.className = 'tile__song';
+
+    const note = icon('note', 14);
+    note.classList.add('tile__note');
+
+    // The song title is the card's one button: its ::after stretches over
+    // the whole card, so a tap anywhere opens the post.
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'tile__open';
+    open.dataset.tileOpen = '';
+    open.setAttribute('aria-label', `${title}, posted by ${author}. Open post`);
+    const songTitle = document.createElement('span');
+    songTitle.className = 'tile__title';
+    songTitle.textContent = title;
+    open.appendChild(songTitle);
+    if (song.artist) {
+        const artist = document.createElement('span');
+        artist.className = 'tile__artist';
+        artist.textContent = song.artist;
+        open.appendChild(artist);
+    }
+    top.append(note, open);
 
     // --- photo ---
     const media = document.createElement('div');
@@ -236,8 +275,8 @@ export function renderGridCard(post) {
     }
 
     // The song plays on its own while this card fills the screen. The
-    // card carries the hidden player, a mute switch for the whole feed,
-    // and a line showing how far into the song it is.
+    // song strip carries a mute switch for the whole feed; under it, on
+    // the photo's top edge, a line shows how far into the song it is.
     if (canPlay(song)) {
         const sound = document.createElement('button');
         sound.type = 'button';
@@ -255,7 +294,9 @@ export function renderGridCard(post) {
         const slot = document.createElement('div');
         embed.appendChild(slot);
 
-        media.append(sound, progress, embed);
+        top.appendChild(sound);
+        // Along the top edge of the photo, so right under the song strip.
+        media.append(progress, embed);
 
         registerPost(tile, slot, song, (state, detail) => {
             tile.classList.toggle('is-current', state === 'playing' || state === 'loading');
@@ -266,9 +307,17 @@ export function renderGridCard(post) {
         });
     }
 
-    // --- text ---
+    // --- name and caption, then mood, time and likes ---
     const body = document.createElement('div');
     body.className = 'tile__body';
+
+    const words = document.createElement('p');
+    words.className = 'tile__caption';
+    const who = document.createElement('span');
+    who.className = 'tile__who';
+    who.textContent = author;
+    words.appendChild(who);
+    if (post.caption) words.append(' ', post.caption);
 
     const meta = document.createElement('span');
     meta.className = 'tile__meta';
@@ -289,24 +338,13 @@ export function renderGridCard(post) {
 
     meta.append(dot, mood, when);
 
-    const open = document.createElement('button');
-    open.type = 'button';
-    open.className = 'tile__open';
-    open.dataset.tileOpen = '';
-    open.textContent = title;
-    open.setAttribute('aria-label', `${title}, posted by ${author}. Open post`);
-
-    const who = document.createElement('span');
-    who.className = 'tile__who';
-    who.textContent = author;
-
-    // Name on the left, likes on the right.
+    // Mood and time on the left, likes on the right.
     const foot = document.createElement('div');
     foot.className = 'tile__foot';
-    foot.append(who, renderLikeButton(post.id, { size: 16 }));
+    foot.append(meta, renderLikeButton(post.id, { size: 16 }));
 
-    body.append(meta, open, foot);
-    tile.append(media, body);
+    body.append(words, foot);
+    tile.append(top, media, body);
     return tile;
 }
 
