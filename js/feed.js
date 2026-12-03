@@ -342,7 +342,13 @@ export function renderPost(post, { onDelete, onPlayState } = {}) {
     mood.className = `mood-chip mood-chip--${post.mood}`;
     mood.textContent = formatMood(post.mood);
 
-    meta.append(avatar, who, when, mood);
+    // Name with the time under it, so on a phone neither has to wrap to
+    // make room for the mood and the Follow button.
+    const whoBox = document.createElement('div');
+    whoBox.className = 'post-who';
+    whoBox.append(who, when);
+
+    meta.append(avatar, whoBox, mood);
 
     // Follow the author right from their post; nothing on your own.
     const followButton = renderFollowButton(post.user_id);

@@ -184,6 +184,17 @@
     padding-bottom: 0.7rem;
 }
 
+/* Everything in the row keeps its size except the name block, which is
+   the one that gives way, with "..." on a long name. */
+.post-meta > * { flex: none; }
+.post-meta > .post-who {
+    flex: 0 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
 .post-author {
     font-family: var(--font-display);
     font-weight: 500;
@@ -193,7 +204,14 @@
 
 .post-time {
     color: var(--muted);
-    font-size: var(--step-small);
+    font-size: 0.75rem;
+}
+
+.post-author,
+.post-time {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* The mood as a soft pill: a pale wash of its colour, its name in the

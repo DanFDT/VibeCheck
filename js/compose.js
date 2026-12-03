@@ -14,7 +14,7 @@
  */
 
 import { loadModel, onModelProgress, isModelReady } from './model.js';
-import { recommend, loadSongs, PAGE_SIZE } from './recommend.js';
+import { recommend, loadSongs, searchSongList, songKey, PAGE_SIZE } from './recommend.js';
 import { initPage, onUserChange } from './page.js';
 import { isSignedIn, uploadPhotos, createPost, isConfigured } from './api.js';
 import { renderSongCard } from './song-card.js';
@@ -484,9 +484,12 @@ songMore.addEventListener('click', () => {
 /* ---- searching every song ---- */
 
 /*
- * Search goes to Apple's iTunes Search API (see itunes.js): any song, each
- * with a 30 second preview to listen to before choosing it.
+ * Two sources, merged. The built in list is searched right here on the
+ * device, so its best few matches show at once, even offline. Apple's
+ * iTunes Search API (see itunes.js) then adds anything else in Apple
+ * Music, each with a 30 second preview.
  */
+const LOCAL_LIMIT = 3;
 const searchCache = new Map();   // query -> songs, so retyping costs nothing
 let searchAbort = null;
 
@@ -505,26 +508,49 @@ async function searchSongs(query) {
 
 let searchToken = 0;
 
+/* The list's matches first, then Apple's, without the same song twice. */
+function mergeResults(local, online) {
+    const seen = new Set(local.map(songKey));
+    const extra = online.filter((song) => !seen.has(songKey(song)));
+    return [...local, ...extra].slice(0, SEARCH_LIMIT + 4);
+}
+
 async function renderSearch(query) {
     const token = ++searchToken;
     songMore.hidden = true;
-    try {
-        const results = await searchSongs(query);
-        if (token !== searchToken) return;
-        // A searched song has no mood of its own, so it wears the photo's.
-        const mood = selectedMood || moodGuess;
-        showItems(results.map((song) => songItem(song, mood)));
-        songEmpty.textContent = `No songs found for "${query}".`;
-        songEmpty.hidden = results.length > 0;
+    // A searched song has no mood of its own, so it wears the photo's.
+    const mood = selectedMood || moodGuess;
+
+    function show(songs, emptyText) {
+        showItems(songs.map((song) => songItem(song, mood)));
+        songEmpty.textContent = emptyText;
+        songEmpty.hidden = songs.length > 0;
         pinChosen();
+    }
+
+    let local = [];
+    try {
+        local = searchSongList(await loadSongs(), query, LOCAL_LIMIT);
+    } catch (err) {
+        console.warn('[vibecheck] song list search failed:', err);
+    }
+    if (token !== searchToken) return;
+    if (local.length > 0) show(local, '');
+
+    let online = [];
+    let onlineFailed = false;
+    try {
+        online = await searchSongs(query);
     } catch (err) {
         if (err.name === 'AbortError' || token !== searchToken) return;
-        console.error('[vibecheck] song search failed:', err);
-        showItems([]);
-        pinChosen();
-        songEmpty.textContent = 'Search is not working right now. Try again in a moment.';
-        songEmpty.hidden = false;
+        console.warn('[vibecheck] Apple search failed:', err);
+        onlineFailed = true;
     }
+    if (token !== searchToken) return;
+
+    show(mergeResults(local, online), onlineFailed
+        ? `No songs in the list match "${query}". Try a different title or artist.`
+        : `No songs found for "${query}".`);
 }
 
 // Search as you type, but only once the typing pauses for a moment.
@@ -534,6 +560,15 @@ searchInput.addEventListener('input', () => {
     searchTimer = setTimeout(renderSongs, 300);
 });
 searchInput.addEventListener('keydown', (event) => {
+    // The keyboard's Search key on a phone: search now, and put the
+    // keyboard away so the results are not hidden behind it.
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        clearTimeout(searchTimer);
+        renderSongs();
+        searchInput.blur();
+        return;
+    }
     if (event.key === 'Escape' && searchInput.value) {
         event.preventDefault();
         searchInput.value = '';

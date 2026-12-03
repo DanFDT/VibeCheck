@@ -62,6 +62,57 @@ export function loadSongs() {
     return songsPromise;
 }
 
+/*
+ * Lowercase, accents off ("ROSÉ" finds "ROSE"), punctuation to spaces.
+ * Letters of any script count, so Korean and Japanese titles search too.
+ */
+function fold(text) {
+    return String(text || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
+        .trim();
+}
+
+/*
+ * Search the built in list by title or artist. Runs on the phone itself,
+ * so it is instant and needs no network: every word typed has to start a
+ * word of the title or artist. A title that starts with the query
+ * ranks first, then a title that contains it, then an artist match.
+ */
+export function searchSongList(songs, query, limit = 8) {
+    const wanted = fold(query);
+    if (!wanted) return [];
+    const words = wanted.split(' ');
+
+    const hits = [];
+    for (const song of songs) {
+        const title = fold(song.title);
+        const artist = fold(song.artist);
+        // Each word typed has to start a word: "iu" finds IU, not "Titanium".
+        const both = ` ${title} ${artist}`;
+        if (!words.every((word) => both.includes(` ${word}`))) continue;
+
+        let rank = 3;
+        if (title.startsWith(wanted)) rank = 0;
+        else if (title.includes(wanted)) rank = 1;
+        else if (artist.includes(wanted)) rank = 2;
+        hits.push({ song, rank });
+    }
+    // sort is stable, so equal ranks keep the list's own order.
+    hits.sort((a, b) => a.rank - b.rank);
+    return hits.slice(0, limit).map((hit) => hit.song);
+}
+
+/*
+ * One key per song, to spot the same song in two lists. Brackets go
+ * ("(feat. ...)") and only the first artist counts, since Apple and the
+ * list credit features differently.
+ */
+export function songKey(song) {
+    const title = String(song.title || '').replace(/\(.*?\)|\[.*?\]/g, '');
+    const artist = String(song.artist || '').split(/,|&|\bfeat\.?|\bwith\b/i)[0];
+    return `${fold(title)}|${fold(artist)}`;
+}
+
 // Small seeded generator so a given photo always produces the same picks.
 function makeRandom(seed) {
     let a = seed >>> 0;

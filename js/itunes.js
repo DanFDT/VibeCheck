@@ -10,7 +10,58 @@
  *     listener's country
  */
 
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
+
 const ITUNES_SEARCH = 'https://itunes.apple.com/search';
+
+/*
+ * Apple often will not answer this search from an iPhone or iPad: some of
+ * its servers redirect the request to the Music app (a musics:// link),
+ * which fetch cannot follow, so it fails as a network error. Which server
+ * you reach decides it, so the same phone can work one minute and fail
+ * the next. Three ways to ask, tried in order until one answers:
+ *
+ *   1. Apple directly, the normal way. Always fine on computers and
+ *      Android, and often fine on an iPhone.
+ *   2. The same address written with a trailing dot (itunes.apple.com.),
+ *      which some of Apple's servers do not match against the redirect.
+ *   3. Our own Supabase function (supabase/functions/song-search),
+ *      which asks Apple from a server, where there is no redirect. It
+ *      wants the site's public key, like every other Supabase request.
+ *
+ * Whichever answered last is tried first next time, so once a phone has
+ * found what works it does not keep paying for the ones that do not.
+ */
+const SOURCES = [
+    { url: (params) => `${ITUNES_SEARCH}?${params}` },
+    { url: (params) => `https://itunes.apple.com./search?${params}` },
+    {
+        url: (params) => `${SUPABASE_URL}/functions/v1/song-search?${params}`,
+        headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
+    },
+];
+let firstSource = 0;
+
+async function askApple(term, limit, signal) {
+    const params = new URLSearchParams({ term, media: 'music', entity: 'song', limit: String(limit) });
+    const order = [firstSource, ...SOURCES.keys()].filter((i, at, all) => all.indexOf(i) === at);
+
+    let lastError = null;
+    for (const i of order) {
+        try {
+            const { url, headers } = SOURCES[i];
+            const response = await fetch(url(params), { signal, headers });
+            if (!response.ok) throw new Error(`Search failed (${response.status}).`);
+            const data = await response.json();
+            firstSource = i;
+            return data;
+        } catch (err) {
+            if (err.name === 'AbortError') throw err;
+            lastError = err;
+        }
+    }
+    throw lastError;
+}
 
 function serviceSearch(base, song) {
     return base + encodeURIComponent(`${song.title} ${song.artist}`);
@@ -42,15 +93,7 @@ function songFromItunes(result) {
  * artist keeps the first of each.
  */
 export async function searchItunes(query, { limit = 8, signal } = {}) {
-    const params = new URLSearchParams({
-        term: query,
-        media: 'music',
-        entity: 'song',
-        limit: String(limit * 2),
-    });
-    const response = await fetch(`${ITUNES_SEARCH}?${params}`, { signal });
-    if (!response.ok) throw new Error(`Search failed (${response.status}).`);
-    const { results = [] } = await response.json();
+    const { results = [] } = await askApple(query, limit * 2, signal);
 
     const seen = new Set();
     const songs = [];
