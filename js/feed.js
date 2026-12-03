@@ -202,6 +202,71 @@ export function paintSoundButton(button) {
 }
 
 /*
+ * A song line too long for its card slides along to show the rest:
+ * still for 5 seconds, then left at a steady reading speed until the end
+ * is in view, a moment there, back to the start, and again.
+ *
+ * Built with the Web Animations API rather than a CSS keyframe, because
+ * the distance (and so the timing) is different for every line and is
+ * only known once the browser has laid it out. A ResizeObserver measures
+ * each line when it first appears and again whenever the card changes
+ * width (a phone turned sideways), and redoes its animation then.
+ *
+ * Nothing moves for people who ask their device for less motion; their
+ * line is cut with "..." instead (see the CSS).
+ */
+const MARQUEE_WAIT = 5000;      // ms still at the start of each round
+const MARQUEE_HOLD = 1200;      // ms still at the end, so it can be read
+const MARQUEE_BACK = 600;       // ms to slide back to the start
+const MARQUEE_SPEED = 35;       // px per second while sliding
+const calmMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const marquees = new WeakMap(); // the button -> { distance, animation }
+
+const lineSizes = 'ResizeObserver' in window
+    ? new ResizeObserver((entries) => {
+        for (const entry of entries) fitMarquee(entry.target);
+    })
+    : null;
+
+function watchMarquee(box) {
+    if (lineSizes) lineSizes.observe(box);
+}
+
+function fitMarquee(box) {
+    const old = marquees.get(box);
+    // A card that left the page (the feed reloaded): stop watching it.
+    if (!box.isConnected) {
+        if (old) old.animation.cancel();
+        marquees.delete(box);
+        lineSizes.unobserve(box);
+        return;
+    }
+
+    const line = box.firstElementChild;
+    const distance = Math.ceil(line.offsetWidth - box.clientWidth);
+    if (old && old.distance === distance) return;
+    if (old) old.animation.cancel();
+    marquees.delete(box);
+
+    // Fits (or nearly), or motion is unwelcome: leave it still.
+    if (distance <= 2 || calmMotion.matches || !line.animate) return;
+
+    const slide = (distance / MARQUEE_SPEED) * 1000;
+    const total = MARQUEE_WAIT + slide + MARQUEE_HOLD + MARQUEE_BACK;
+    const at = (ms) => ms / total;
+    const start = 'translateX(0)';
+    const end = `translateX(${-distance}px)`;
+    const animation = line.animate([
+        { transform: start, offset: 0 },
+        { transform: start, offset: at(MARQUEE_WAIT), easing: 'ease-in-out' },
+        { transform: end, offset: at(MARQUEE_WAIT + slide) },
+        { transform: end, offset: at(MARQUEE_WAIT + slide + MARQUEE_HOLD), easing: 'ease-in-out' },
+        { transform: start, offset: 1 },
+    ], { duration: total, iterations: Infinity });
+    marquees.set(box, { distance, animation });
+}
+
+/*
  * A feed card, top to bottom:
  *
  *   [note] Song title - Artist          [mute]
@@ -240,17 +305,23 @@ export function renderGridCard(post) {
     open.className = 'tile__open';
     open.dataset.tileOpen = '';
     open.setAttribute('aria-label', `${title}, posted by ${author}. Open post`);
+    // Title and artist on one line, which slides along when it is too
+    // long for the card (see watchMarquee).
+    const line = document.createElement('span');
+    line.className = 'tile__line';
     const songTitle = document.createElement('span');
     songTitle.className = 'tile__title';
     songTitle.textContent = title;
-    open.appendChild(songTitle);
+    line.appendChild(songTitle);
     if (song.artist) {
         const artist = document.createElement('span');
         artist.className = 'tile__artist';
         artist.textContent = song.artist;
-        open.appendChild(artist);
+        line.append(' ', artist);
     }
+    open.appendChild(line);
     top.append(note, open);
+    watchMarquee(open);
 
     // --- photo ---
     const media = document.createElement('div');

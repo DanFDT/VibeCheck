@@ -511,14 +511,16 @@
 }
 
 /* The song title is the card's one button. Its ::after covers the whole
-   card, so a tap anywhere opens the post. Title then artist on one line;
-   the artist gives way first when space runs out. */
+   card, so a tap anywhere opens the post. Title then artist on one line,
+   which slides along when it is too long (watchMarquee in feed.js). The
+   button clips it; the ::after is not clipped, since the button is not
+   what positions it. */
 .tile__open {
     flex: 1 1 auto;
     min-width: 0;
-    display: flex;
-    align-items: baseline;
-    gap: 0.35rem;
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
     background: none;
     border: 0;
     padding: 0;
@@ -528,24 +530,27 @@
     text-align: left;
     cursor: pointer;
 }
-.tile__title,
-.tile__artist {
-    min-width: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+/* inline-block, so it can be moved with a transform. */
+.tile__line {
+    display: inline-block;
+    will-change: transform;
 }
 .tile__title {
-    flex: 0 1 auto;
     font-size: 0.8125rem;
     font-weight: 600;
 }
 .tile__artist {
-    flex: 0 1000 auto;
     color: var(--muted);
     font-size: 0.75rem;
 }
 .tile__artist::before { content: "- "; }
+
+/* Less motion asked for: the line stays still and is cut with "...".
+   That needs the line to be plain inline text inside the button. */
+@media (prefers-reduced-motion: reduce) {
+    .tile__open { text-overflow: ellipsis; }
+    .tile__line { display: inline; will-change: auto; }
+}
 .tile__open::after {
     content: "";
     position: absolute;
