@@ -15,6 +15,7 @@
 
 import { loadModel, onModelProgress, isModelReady } from './model.js';
 import { recommend, loadSongs, searchSongList, songKey, PAGE_SIZE } from './recommend.js';
+import { moodFromWords, cleanMoodLabel, MOOD_LABEL_MAX } from './moods.js';
 import { initPage, onUserChange } from './page.js';
 import { isSignedIn, uploadPhotos, createPost, isConfigured } from './api.js';
 import { renderSongCard } from './song-card.js';
@@ -148,6 +149,7 @@ let photoMoodScore = null;
 let moodGuess = 'calm';      // kept for a searched song when nothing else is known
 let selectedMood = null;      // the mood the songs come from: the model's, or the one tapped
 let moodPicked = false;       // true once the mood was changed by hand
+let ownMood = '';            // a mood typed in, shown on the post instead of the built in name
 let chosenSong = null;
 let chosenSongMood = null;    // the mood the chosen song is filed under
 let suggestions = [];         // the recommended queue for this photo
@@ -292,6 +294,7 @@ function startOver() {
     moodGuess = 'calm';
     selectedMood = null;
     moodPicked = false;
+    ownMood = '';
     suggestions = [];
     chooseSong(null, null);
     searchInput.value = '';
@@ -336,24 +339,106 @@ function showMoodPicker(caption) {
         chip.textContent = formatMood(mood);
         row.appendChild(chip);
     }
+    row.appendChild(renderOwnChip());
     moodLine.replaceChildren(label, row);
 }
 
+/*
+ * The eighth chip: a mood of your own. Before anything is typed it reads
+ * "+ Your own"; after, it shows the words, in the colour of the built in
+ * mood they were matched to.
+ */
+function renderOwnChip() {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.dataset.own = '';
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-checked', String(Boolean(ownMood)));
+    if (ownMood) {
+        chip.className = `mood-pick__chip mood-pick__chip--own mood-chip mood-chip--${selectedMood || moodGuess}`;
+        chip.textContent = ownMood;
+        chip.setAttribute('aria-label', `Your own mood: ${ownMood}. Tap to change it`);
+    } else {
+        chip.className = 'mood-pick__chip mood-pick__chip--own mood-pick__chip--add mood-chip';
+        chip.textContent = '+ Your own';
+    }
+    return chip;
+}
+
+/* Swap the chip for a text box; Enter or tapping away keeps what was typed. */
+function editOwnMood(chip) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'mood-pick__input';
+    input.maxLength = MOOD_LABEL_MAX;
+    input.placeholder = 'Type a mood';
+    input.value = ownMood;
+    input.setAttribute('aria-label', 'Your own mood');
+    input.enterKeyHint = 'done';
+    input.autocomplete = 'off';
+    chip.replaceWith(input);
+    input.focus();
+
+    let finished = false;
+    const finish = (keep) => {
+        if (finished) return;
+        finished = true;
+        const text = keep ? cleanMoodLabel(input.value) : ownMood;
+        input.replaceWith(renderOwnChip());   // put a chip back first
+        if (keep && text && text !== ownMood) setOwnMood(text);
+        else if (keep && !text && ownMood) clearOwnMood();
+    };
+    input.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') { event.preventDefault(); finish(true); }
+        if (event.key === 'Escape') { event.preventDefault(); finish(false); }
+    });
+    input.addEventListener('blur', () => finish(true));
+}
+
+/*
+ * Keep the words, and find the built in mood behind them. Words the list
+ * does not know ("main character") keep the mood already on screen.
+ */
+function setOwnMood(text) {
+    ownMood = text;
+    const base = moodFromWords(text, selectedMood || photoMood || moodGuess);
+    pickMood(base, { own: true });
+}
+
+function clearOwnMood() {
+    ownMood = '';
+    pickMood(selectedMood || photoMood || moodGuess);
+}
+
 moodLine.addEventListener('click', (event) => {
+    if (event.target.closest('.mood-pick__input')) return;
+    const own = event.target.closest('[data-own]');
+    if (own) {
+        editOwnMood(own);
+        return;
+    }
     const chip = event.target.closest('.mood-pick__chip');
-    if (!chip || chip.dataset.mood === selectedMood) return;
+    if (!chip || (chip.dataset.mood === selectedMood && !ownMood)) return;
     pickMood(chip.dataset.mood);
 });
 
-async function pickMood(mood) {
+async function pickMood(mood, { own = false } = {}) {
     const token = readToken;
+    // A built in chip tapped replaces a typed mood; a typed one keeps it.
+    if (!own) ownMood = '';
+    const sameSongs = mood === selectedMood;
     selectedMood = mood;
-    moodPicked = mood !== photoMood;
-    for (const chip of moodLine.querySelectorAll('.mood-pick__chip')) {
-        chip.setAttribute('aria-checked', String(chip.dataset.mood === mood));
+    moodPicked = own || mood !== photoMood;
+    for (const chip of moodLine.querySelectorAll('.mood-pick__chip[data-mood]')) {
+        chip.setAttribute('aria-checked', String(!ownMood && chip.dataset.mood === mood));
     }
+    const ownChip = moodLine.querySelector('[data-own]');
+    if (ownChip) ownChip.replaceWith(renderOwnChip());
     const label = moodLine.querySelector('.mood-pick__label');
     if (label) label.textContent = 'Mood';
+
+    // Same built in mood as before: the songs already fit, leave them.
+    if (sameSongs && suggestions.length > 0) return;
 
     // New suggestions from this mood alone, and the top one chosen, unless
     // a searched song was already picked on purpose.
@@ -700,6 +785,7 @@ postForm.addEventListener('submit', async (event) => {
             photos: photoUrls.map((url, i) => ({ url, w: sizes[i].w, h: sizes[i].h })),
             caption: captionInput.value.trim(),
             mood,
+            moodLabel: ownMood || null,
             // The score belongs to the model's mood, not one picked by hand.
             moodScore: moodPicked ? null : photoMoodScore,
             // Store the song on the post rather than only its id, so the

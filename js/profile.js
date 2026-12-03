@@ -24,7 +24,7 @@ import { renderFollowButton, loadFollowing, isFollowing, FOLLOW_EVENT } from './
 import { applySession, displayNameOf } from './session-ui.js';
 import { renderAvatar } from './account.js';
 import { resizeImage } from './resize.js';
-import { formatMood } from './feed.js';
+import { formatMood, moodName } from './feed.js';
 import { createPostSheet } from './sheet.js';
 import { initPage, onUserChange } from './page.js';
 import { toast } from './toast.js';
@@ -426,7 +426,7 @@ function renderCalendar(year, month) {
             button.style.setProperty('--mood', `var(--mood-${post.mood})`);
             button.setAttribute('aria-label', posts.length > 1
                 ? `${dateText}, ${posts.length} posts. Open them`
-                : `${dateText}, ${formatMood(post.mood)}. Open post`);
+                : `${dateText}, ${moodName(post)}. Open post`);
 
             const url = firstPhotoUrl(post);
             if (url) {

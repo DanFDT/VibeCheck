@@ -376,3 +376,16 @@ create policy "you can unfollow as yourself"
     using (auth.uid() = follower_id);
 
 notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------
+-- A mood of your own: the words someone typed ("cozy", "gym day"). The
+-- post still keeps one of the seven moods in `mood`, for its colour, its
+-- songs and today's vibe; this is only what the post shows. Optional.
+-- ---------------------------------------------------------------------
+alter table public.posts add column if not exists mood_label text;
+
+alter table public.posts drop constraint if exists posts_mood_label_length;
+alter table public.posts add constraint posts_mood_label_length
+    check (mood_label is null or char_length(mood_label) between 1 and 24);
+
+notify pgrst, 'reload schema';

@@ -282,7 +282,9 @@ function postFields(withAvatar) {
     const author = withAvatar
         ? 'profiles!user_id(display_name,avatar_url,username)'
         : 'profiles!user_id(display_name)';
-    return `id,user_id,photos,caption,mood,mood_score,song,created_at,${author}`;
+    // Every column of the post (*), so a newer one such as mood_label
+    // comes along once its SQL has run, and nothing breaks before.
+    return `*,${author}`;
 }
 
 function postsUrl(params, withAvatar) {
@@ -332,28 +334,43 @@ export async function getPost(id) {
     });
 }
 
-export async function createPost({ photos, caption, mood, moodScore, song }) {
+export async function createPost({ photos, caption, mood, moodLabel = null, moodScore, song }) {
     const user = getUser();
     if (!user) throw new ApiError('You need to be signed in to post.', 401, null);
     if (!Array.isArray(photos) || photos.length === 0) {
         throw new ApiError('A post needs at least one photo.', 400, null);
     }
 
-    const response = await authedFetch('/rest/v1/posts', {
+    const row = {
+        user_id: user.id,
+        photos,
+        caption: caption || '',
+        mood,
+        mood_score: typeof moodScore === 'number' ? moodScore : null,
+        song,
+    };
+    // A mood typed in by hand. Only sent when there is one, and if the
+    // column is not there yet (its SQL not run), post without it rather
+    // than not at all.
+    if (moodLabel) row.mood_label = moodLabel;
+
+    const insert = (body) => authedFetch('/rest/v1/posts', {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
             Prefer: 'return=representation',
         },
-        body: JSON.stringify({
-            user_id: user.id,
-            photos,
-            caption: caption || '',
-            mood,
-            mood_score: typeof moodScore === 'number' ? moodScore : null,
-            song,
-        }),
+        body: JSON.stringify(body),
     });
+
+    let response = await insert(row);
+    if (!response.ok && row.mood_label) {
+        const err = await readError(response);
+        if (!/mood_label/.test(err.message || '')) throw err;
+        console.warn('[vibecheck] posts.mood_label is missing; run the latest SQL to keep typed moods');
+        delete row.mood_label;
+        response = await insert(row);
+    }
     if (!response.ok) throw await readError(response);
     const rows = await response.json();
     return rows[0];

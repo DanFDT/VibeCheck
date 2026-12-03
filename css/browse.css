@@ -1725,3 +1725,76 @@ body:has(.search-dialog[open]) { overflow: hidden; }
 }
 .field-hint[data-kind="ok"] { color: var(--accent); }
 .field-hint[data-kind="error"] { color: var(--mood-tense); }
+
+/* ---- a mood of your own (compose) ---- */
+
+/* "+ Your own" before anything is typed: an outline, not a colour, since
+   it has no mood yet. */
+.mood-pick__chip--add {
+    --chip: var(--muted);
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--faint);
+    color: var(--ink);
+}
+.mood-pick__chip--add::before { display: none; }
+.mood-pick__chip--add:hover { background: var(--hover); }
+
+/* Typed words can run long; keep the chip on one line. */
+.mood-pick__chip--own {
+    max-width: 14rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: inline-block;
+}
+.mood-pick__chip--own:not(.mood-pick__chip--add)::before {
+    display: inline-block;
+    margin-right: 0.35rem;
+    vertical-align: 0.05em;
+}
+
+/* 16px so a phone does not zoom in when the box gets focus. */
+.mood-pick__input {
+    width: 11rem;
+    min-height: 2.25rem;
+    padding: 0 0.85rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: inset 0 0 0 2px var(--accent);
+    color: var(--ink);
+    font: inherit;
+    font-size: 16px;
+}
+.mood-pick__input:focus { outline: none; }
+
+/* Under the song list: previews are 30 seconds, the full song is a tap away. */
+.songs__hint {
+    margin: -0.2rem 0 0.7rem;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+}
+
+/* A typed mood on a post or card can be long; cut it with "...". */
+.tile__mood {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* The name keeps at least a few letters; a long typed mood gives way
+   first. */
+.post-meta .mood-chip {
+    flex: 0 1 auto;
+    min-width: 2.5rem;
+    display: inline-block;
+    max-width: 9.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.post-meta .mood-chip::before {
+    display: inline-block;
+    margin-right: 0.35rem;
+    vertical-align: 0.05em;
+}

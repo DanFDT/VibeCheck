@@ -188,8 +188,8 @@
    the one that gives way, with "..." on a long name. */
 .post-meta > * { flex: none; }
 .post-meta > .post-who {
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: 1 1 auto;
+    min-width: 4.5rem;
     display: flex;
     flex-direction: column;
     line-height: 1.25;

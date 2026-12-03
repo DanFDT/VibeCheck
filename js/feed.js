@@ -279,7 +279,7 @@ export function renderGridCard(post) {
 
     const mood = document.createElement('span');
     mood.className = 'tile__mood';
-    mood.textContent = formatMood(post.mood);
+    mood.textContent = moodName(post);
 
     const when = document.createElement('time');
     when.className = 'tile__time';
@@ -340,7 +340,9 @@ export function renderPost(post, { onDelete, onPlayState } = {}) {
 
     const mood = document.createElement('span');
     mood.className = `mood-chip mood-chip--${post.mood}`;
-    mood.textContent = formatMood(post.mood);
+    mood.textContent = moodName(post);
+    // A long typed mood can be cut short in the row; the full words on hover.
+    if (post.mood_label) mood.title = post.mood_label;
 
     // Name with the time under it, so on a phone neither has to wrap to
     // make room for the mood and the Follow button.
@@ -695,6 +697,15 @@ export function shortTimeAgo(iso) {
     if (days < 7) return `${days}d`;
     if (days < 365) return `${Math.floor(days / 7)}w`;
     return `${Math.floor(days / 365)}y`;
+}
+
+/*
+ * What a post calls its mood: the words its author typed, if they typed
+ * any, otherwise the built in mood's name. The colour always comes from
+ * the built in mood (post.mood).
+ */
+export function moodName(post) {
+    return post.mood_label || formatMood(post.mood);
 }
 
 export function formatMood(key) {
