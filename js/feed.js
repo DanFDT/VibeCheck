@@ -713,7 +713,7 @@ export function formatMood(key) {
         calm: 'Calm',
         joyful: 'Joyful',
         tense: 'Tense',
-        melancholy: 'Melancholy',
+        melancholy: 'Sad',
         dark: 'Dark',
         romantic: 'Romantic',
         nostalgic: 'Nostalgic',

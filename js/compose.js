@@ -19,7 +19,7 @@ import { moodFromWords, cleanMoodLabel, MOOD_LABEL_MAX } from './moods.js';
 import { initPage, onUserChange } from './page.js';
 import { isSignedIn, uploadPhotos, createPost, isConfigured } from './api.js';
 import { renderSongCard } from './song-card.js';
-import { renderGallery } from './feed.js';
+import { formatMood, renderGallery } from './feed.js';
 import { createCamera } from './camera.js';
 import { searchItunes, findPreview } from './itunes.js';
 import { setIcon } from './icons.js';
@@ -224,7 +224,7 @@ function handleFiles(files) {
     suggestions = [];
     chooseSong(null, null);
     renderSongs();
-    setMood('Reading the mood...', 'busy');
+    setMood('Reading the vibe...', 'busy');
     pickForm.hidden = true;
     flow.hidden = false;
     postStatus.hidden = true;
@@ -328,7 +328,7 @@ function showMoodPicker(caption) {
     const row = document.createElement('div');
     row.className = 'mood-pick';
     row.setAttribute('role', 'radiogroup');
-    row.setAttribute('aria-label', 'Mood');
+    row.setAttribute('aria-label', 'Vibe');
     for (const mood of MOOD_CHOICES) {
         const chip = document.createElement('button');
         chip.type = 'button';
@@ -357,7 +357,7 @@ function renderOwnChip() {
     if (ownMood) {
         chip.className = `mood-pick__chip mood-pick__chip--own mood-chip mood-chip--${selectedMood || moodGuess}`;
         chip.textContent = ownMood;
-        chip.setAttribute('aria-label', `Your own mood: ${ownMood}. Tap to change it`);
+        chip.setAttribute('aria-label', `Your own vibe: ${ownMood}. Tap to change it`);
     } else {
         chip.className = 'mood-pick__chip mood-pick__chip--own mood-pick__chip--add mood-chip';
         chip.textContent = '+ Your own';
@@ -371,9 +371,9 @@ function editOwnMood(chip) {
     input.type = 'text';
     input.className = 'mood-pick__input';
     input.maxLength = MOOD_LABEL_MAX;
-    input.placeholder = 'Type a mood';
+    input.placeholder = 'Type a vibe';
     input.value = ownMood;
-    input.setAttribute('aria-label', 'Your own mood');
+    input.setAttribute('aria-label', 'Your own vibe');
     input.enterKeyHint = 'done';
     input.autocomplete = 'off';
     chip.replaceWith(input);
@@ -435,7 +435,7 @@ async function pickMood(mood, { own = false } = {}) {
     const ownChip = moodLine.querySelector('[data-own]');
     if (ownChip) ownChip.replaceWith(renderOwnChip());
     const label = moodLine.querySelector('.mood-pick__label');
-    if (label) label.textContent = 'Mood';
+    if (label) label.textContent = 'Vibe';
 
     // Same built in mood as before: the songs already fit, leave them.
     if (sameSongs && suggestions.length > 0) return;
@@ -459,7 +459,7 @@ async function readMood() {
     chooseSong(null, null);
     renderSongs();
 
-    setMood('Reading the mood...', 'busy');
+    setMood('Reading the vibe...', 'busy');
     const unsubscribe = onModelProgress((e) => {
         if (token !== readToken || isModelReady()) return;
         if (e && e.status === 'progress' && typeof e.progress === 'number') {
@@ -471,7 +471,7 @@ async function readMood() {
         const classifier = await loadModel();
         unsubscribe();
         if (token !== readToken) return;
-        setMood('Reading the mood...', 'busy');
+        setMood('Reading the vibe...', 'busy');
 
         // The model looks at 224 x 224 pixels, so a 12 megapixel phone
         // photo is mostly wasted work. A small copy reads the same mood in
@@ -510,7 +510,7 @@ async function readMood() {
         selectedMood = photoMood;
         moodPicked = false;
         const sure = scored[0].score >= CONFIDENCE_FLOOR;
-        showMoodPicker(sure ? 'Mood' : 'Closest mood');
+        showMoodPicker(sure ? 'Vibe' : 'Closest vibe');
 
         // When unsure, the runners-up are noise too, so draw from the
         // closest mood alone rather than the whole spread.
@@ -527,7 +527,7 @@ async function readMood() {
         if (token !== readToken) return;
         console.error('[vibecheck] mood read failed:', err);
         // The model could not run at all: hand the choice to the person.
-        showMoodPicker('Pick a mood');
+        showMoodPicker('Pick a vibe');
     }
 }
 
@@ -827,18 +827,6 @@ function readImageSize(url) {
     });
 }
 
-function formatMood(key) {
-    const names = {
-        calm: 'Calm',
-        joyful: 'Joyful',
-        tense: 'Tense',
-        melancholy: 'Melancholy',
-        dark: 'Dark',
-        romantic: 'Romantic',
-        nostalgic: 'Nostalgic',
-    };
-    return names[key] || key;
-}
 
 /* ---- the ways a photo can arrive ---- */
 
