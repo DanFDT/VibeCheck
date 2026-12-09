@@ -573,7 +573,11 @@ export async function listNewProfiles({ limit = 20 } = {}) {
     return response.json();
 }
 
-/* Change your own name, @username or bio. Only the fields given are sent. */
+/*
+ * Change your own name, @username or bio. Only the fields given are sent.
+ * A username someone else has is refused by the database's unique index
+ * (Postgres error 23505), which comes back here as a plain message.
+ */
 export async function updateProfile(fields) {
     const user = getUser();
     if (!user) throw new ApiError('You need to be signed in.', 401, null);
@@ -582,9 +586,106 @@ export async function updateProfile(fields) {
         headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
         body: JSON.stringify(fields),
     });
+    if (!response.ok) {
+        const err = await readError(response);
+        if (err.body && err.body.code === '23505') {
+            throw new ApiError('That username is taken. Try another.', 409, err.body);
+        }
+        throw err;
+    }
+    const rows = await response.json();
+    if (!rows[0]) throw new ApiError('Could not save your profile.', 403, null);
+
+    // The account menu reads your name from the session, not from
+    // profiles, so a new name goes there too. Not worth failing the save
+    // over: the profile row is what everyone else sees.
+    if (fields.display_name) {
+        try {
+            await setSessionName(fields.display_name);
+        } catch (err) {
+            console.warn('[vibecheck] could not update the name in the session:', err);
+        }
+    }
+    return rows[0];
+}
+
+async function setSessionName(name) {
+    const response = await authedFetch('/auth/v1/user', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: { display_name: name } }),
+    });
+    if (!response.ok) throw await readError(response);
+    const user = await response.json();
+    const current = loadSession();
+    if (current) saveSession({ ...current, user });
+}
+
+
+/* ------------------------------------------------------------------ */
+/* comments                                                            */
+/* ------------------------------------------------------------------ */
+
+// Each comment comes with its author's name and picture, in one request.
+const COMMENT_FIELDS = 'id,post_id,user_id,body,created_at,profiles!user_id(display_name,avatar_url,username)';
+export const COMMENT_MAX = 300;
+
+/* Every comment on one post, oldest first, the way a conversation reads. */
+export async function listComments(postId) {
+    const query = new URLSearchParams({
+        select: COMMENT_FIELDS,
+        post_id: `eq.${postId}`,
+        order: 'created_at.asc',
+        limit: '200',
+    });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/comments?${query}`, { headers: baseHeaders() });
+    if (!response.ok) throw await readError(response);
+    return response.json();
+}
+
+/*
+ * How many comments each of these posts has: one request for a screen of
+ * posts, returning only post ids, which comments.js counts. 404 while the
+ * comments table does not exist yet.
+ */
+export async function listCommentPostIds(postIds) {
+    if (postIds.length === 0) return [];
+    const query = new URLSearchParams({
+        select: 'post_id',
+        post_id: `in.(${postIds.join(',')})`,
+        limit: '5000',
+    });
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/comments?${query}`, { headers: baseHeaders() });
+    if (!response.ok) throw await readError(response);
+    return response.json();
+}
+
+/* Add a comment; returns it with its author, ready to show. */
+export async function addComment(postId, body) {
+    const query = new URLSearchParams({ select: COMMENT_FIELDS });
+    const response = await authedFetch(`/rest/v1/comments?${query}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: JSON.stringify({ post_id: postId, body }),
+    });
     if (!response.ok) throw await readError(response);
     const rows = await response.json();
-    return rows[0] || null;
+    return rows[0];
+}
+
+/*
+ * Row Level Security decides who may delete; a delete it refuses simply
+ * matches no rows, so ask for the deleted row back and check one came.
+ */
+export async function deleteComment(id) {
+    const response = await authedFetch(`/rest/v1/comments?id=eq.${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Prefer: 'return=representation' },
+    });
+    if (!response.ok) throw await readError(response);
+    const rows = await response.json();
+    if (rows.length === 0) throw new ApiError('You cannot delete that comment.', 403, null);
+    return true;
 }
 
 

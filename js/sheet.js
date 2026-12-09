@@ -26,6 +26,7 @@
 
 import { renderPost, withPhotoSizes } from './feed.js';
 import { loadLikes } from './likes.js';
+import { loadCommentCounts } from './comments.js';
 import { togglePlay, forgetPost, canPlay } from './player.js';
 
 export function createPostSheet({ dialog, onDelete }) {
@@ -149,6 +150,7 @@ export function createPostSheet({ dialog, onDelete }) {
         // so stepping to the next one never waits.
         current.sized = list.map((post) => withPhotoSizes(post));
         loadLikes(list.map((post) => post.id));
+        loadCommentCounts(list.map((post) => post.id));
 
         // The dialog has to be open before the song box measures its title
         // for the marquee, or every width reads as zero.

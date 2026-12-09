@@ -30,6 +30,8 @@ import { initPage, onUserChange } from './page.js';
 import { toast } from './toast.js';
 import { icon } from './icons.js';
 import { resetLikes } from './likes.js';
+import { resetComments } from './comments.js';
+import { initProfileEditor } from './profile-edit.js';
 
 const head = document.querySelector('[data-profile-head]');
 const state = document.querySelector('[data-feed-state]');
@@ -63,6 +65,27 @@ const monthCache = new Map();
 // Posts in the month on screen, by day of the month: day -> [posts],
 // newest first.
 let postsByDay = new Map();
+
+/*
+ * Saving the Edit profile dialog: keep the new values, draw the header
+ * again, and if the address names you by your old @username, point it at
+ * the new one so a reload still finds you.
+ */
+const editor = initProfileEditor({
+    onSaved(saved, fields) {
+        view.profile = { ...view.profile, ...saved };
+        renderHead(view.postCount);
+        paintFollowCounts();
+        if (fields.username) {
+            const params = new URLSearchParams(window.location.search);
+            if (params.has('u')) {
+                params.set('u', fields.username);
+                history.replaceState(history.state, '', `?${params}`);
+            }
+        }
+        toast('Profile saved');
+    },
+});
 
 const sheet = createPostSheet({
     dialog: document.querySelector('[data-post-sheet]'),
@@ -161,6 +184,7 @@ function svgChevron(direction) {
 /* ------------------------------------------------------------------ */
 
 function renderHead(count) {
+    view.postCount = count;
     const profile = view.profile;
     const name = profile.display_name || 'Someone';
 
@@ -187,6 +211,12 @@ function renderHead(count) {
         handle.textContent = '@' + profile.username;
         text.appendChild(handle);
     }
+    if (profile.bio) {
+        const bio = document.createElement('p');
+        bio.className = 'profile-head__bio';
+        bio.textContent = profile.bio;
+        text.appendChild(bio);
+    }
     text.appendChild(stats);
 
     // Filled in by loadFollowCounts, which runs alongside.
@@ -201,13 +231,24 @@ function renderHead(count) {
     }
 
     if (view.isMine) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.className = 'profile-head__edit';
+        edit.textContent = 'Edit profile';
+        edit.addEventListener('click', () => editor.open(view.profile));
+
         const compose = document.createElement('a');
         compose.className = 'profile-head__new';
         compose.href = 'compose.html';
         compose.setAttribute('aria-label', 'New post');
         compose.title = 'New post';
         compose.appendChild(icon('plus', 18));
-        text.appendChild(compose);
+
+        // Edit and New post side by side, under the counts.
+        const actions = document.createElement('div');
+        actions.className = 'profile-head__actions';
+        actions.append(edit, compose);
+        text.appendChild(actions);
     }
 
     head.replaceChildren(avatar, text);
@@ -315,6 +356,7 @@ async function refreshCount() {
     if (!stats) return;
     try {
         const count = await countPosts(view.userId);
+        view.postCount = count;
         stats.textContent = statsText(count, stats.dataset.joined);
     } catch (err) {
         console.warn('[vibecheck] could not count posts:', err);
@@ -692,5 +734,6 @@ onUserChange(() => {
     applySession();
     // Which hearts are filled depends on who is signed in.
     resetLikes();
+    resetComments();
     if (isConfigured()) load();
 });

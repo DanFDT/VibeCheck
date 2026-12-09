@@ -30,6 +30,7 @@ import { renderPosters, profileUrl } from './posters.js';
 import { renderVibe } from './today.js';
 import { initPage, wireGrid, autoLoadMore, onUserChange } from './page.js';
 import { loadLikes, resetLikes } from './likes.js';
+import { loadCommentCounts, resetComments } from './comments.js';
 import { toast } from './toast.js';
 import { loadFollowing, resetFollowing, followingIds, isFollowing, FOLLOW_EVENT } from './follows.js';
 import { renderPerson } from './search.js';
@@ -220,6 +221,7 @@ async function startFeed() {
             markRail();
             applyFilter();
             loadLikes(posts.map((post) => post.id));
+            loadCommentCounts(posts.map((post) => post.id));
         },
     });
     sheet = createPostSheet({
@@ -417,6 +419,7 @@ onUserChange(async () => {
     if (sheet) sheet.reset();
     // Which hearts are filled, and who you follow, depend on who is signed in.
     resetLikes();
+    resetComments();
     resetFollowing();
     if (isSignedIn()) await loadFollowing();
     paintTabs();

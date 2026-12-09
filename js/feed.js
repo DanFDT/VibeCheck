@@ -23,6 +23,7 @@ import { renderSongCard } from './song-card.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
 import { renderLikeButton } from './likes.js';
+import { renderComments, renderCommentCount } from './comments.js';
 import { copyPostLink } from './share.js';
 import { renderFollowButton } from './follows.js';
 import { renderPostMenu } from './post-menu.js';
@@ -412,7 +413,10 @@ export function renderGridCard(post) {
     // Mood and time on the left, likes on the right.
     const foot = document.createElement('div');
     foot.className = 'tile__foot';
-    foot.append(meta, renderLikeButton(post.id, { size: 16 }));
+    const counts = document.createElement('div');
+    counts.className = 'tile__counts';
+    counts.append(renderCommentCount(post.id), renderLikeButton(post.id, { size: 16 }));
+    foot.append(meta, counts);
 
     body.append(words, foot);
     tile.append(top, media, body);
@@ -468,10 +472,11 @@ export function renderPost(post, { onDelete, onPlayState } = {}) {
         meta.appendChild(followButton);
     }
 
-    // --- like, under the photo ---
+    // --- like and comment, under the photo ---
+    const comments = renderComments(post);
     const actions = document.createElement('div');
     actions.className = 'post-actions';
-    actions.append(renderLikeButton(post.id, { size: 22 }));
+    actions.append(renderLikeButton(post.id, { size: 22 }), comments.button);
     body.appendChild(actions);
 
     // --- caption ---
@@ -486,6 +491,9 @@ export function renderPost(post, { onDelete, onPlayState } = {}) {
     const song = post.song || {};
     const songBox = renderSongCard(song, post.mood, { card });
     body.appendChild(songBox);
+
+    // --- comments, opened from the bubble ---
+    body.appendChild(comments.panel);
 
 
     // --- the three dots, at the end of the top row ---

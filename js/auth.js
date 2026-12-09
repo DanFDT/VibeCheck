@@ -17,7 +17,7 @@ import { signIn, signUp, isConfigured, isUsernameFree, USERNAME_PATTERN } from '
  * a short pause it asks whether the name is free and says so under the
  * field, so the clash shows up before the submit, not after.
  */
-function cleanUsername(text) {
+export function cleanUsername(text) {
     return String(text || '').toLowerCase().replace(/[^a-z0-9_]+/g, '').slice(0, 20);
 }
 

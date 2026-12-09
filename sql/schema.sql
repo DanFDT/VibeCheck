@@ -389,3 +389,52 @@ alter table public.posts add constraint posts_mood_label_length
     check (mood_label is null or char_length(mood_label) between 1 and 24);
 
 notify pgrst, 'reload schema';
+
+-- ---------------------------------------------------------------------
+-- Comments: short replies under a post, oldest first.
+--
+-- Anyone can read them, the same as posts. You can only write as
+-- yourself (user_id fills itself in from the session). A comment can be
+-- deleted by whoever wrote it, and by the owner of the post it is on, so
+-- you can keep your own posts clean. Deleting a post takes its comments
+-- with it.
+-- ---------------------------------------------------------------------
+create table if not exists public.comments (
+    id         uuid primary key default gen_random_uuid(),
+    post_id    uuid not null references public.posts (id) on delete cascade,
+    user_id    uuid not null default auth.uid() references public.profiles (id) on delete cascade,
+    body       text not null,
+    created_at timestamptz not null default now(),
+    constraint comments_body_length check (char_length(btrim(body)) between 1 and 300)
+);
+
+create index if not exists comments_post_idx on public.comments (post_id, created_at);
+
+alter table public.comments enable row level security;
+
+drop policy if exists "comments are readable by everyone" on public.comments;
+create policy "comments are readable by everyone"
+    on public.comments for select
+    using (true);
+
+drop policy if exists "you can comment as yourself" on public.comments;
+create policy "you can comment as yourself"
+    on public.comments for insert to authenticated
+    with check (auth.uid() = user_id);
+
+drop policy if exists "you can delete your comments and comments on your posts" on public.comments;
+create policy "you can delete your comments and comments on your posts"
+    on public.comments for delete to authenticated
+    using (
+        auth.uid() = user_id
+        or auth.uid() = (select p.user_id from public.posts p where p.id = post_id)
+    );
+
+-- Editing a profile: a display name has to say something, and not too
+-- much. "not valid" checks new and changed rows only, so an older name
+-- that breaks the rule does not stop this script.
+alter table public.profiles drop constraint if exists profiles_display_name_length;
+alter table public.profiles add constraint profiles_display_name_length
+    check (char_length(btrim(display_name)) between 1 and 40) not valid;
+
+notify pgrst, 'reload schema';
