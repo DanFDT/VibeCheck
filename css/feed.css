@@ -195,7 +195,18 @@
     line-height: 1.25;
 }
 
+/* A profile picture that is also a link to that profile. */
+.avatar-link {
+    flex: none;
+    display: inline-flex;
+    border-radius: 50%;
+    text-decoration: none;
+}
+.avatar-link:hover .avatar { filter: brightness(1.08); }
+
 .post-author {
+    color: inherit;
+    text-decoration: none;
     font-family: var(--font-display);
     font-weight: 500;
     font-size: var(--step-small);
@@ -206,6 +217,8 @@
     color: var(--muted);
     font-size: 0.75rem;
 }
+
+.post-author:hover { text-decoration: underline; }
 
 .post-author,
 .post-time {

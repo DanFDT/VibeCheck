@@ -27,6 +27,7 @@ import { renderComments, renderCommentCount } from './comments.js';
 import { copyPostLink } from './share.js';
 import { renderFollowButton } from './follows.js';
 import { renderPostMenu } from './post-menu.js';
+import { profileUrl } from './posters.js';
 
 const PAGE_SIZE = 10;
 
@@ -439,10 +440,19 @@ export function renderPost(post, { onDelete, onPlayState } = {}) {
     meta.className = 'post-meta';
 
     const authorName = post.profiles ? post.profiles.display_name : 'Someone';
-    const avatar = renderAvatar(authorName, post.user_id, post.profiles ? post.profiles.avatar_url : null);
+    // The picture and the name both lead to the author's profile. The
+    // picture is one more way in, so screen readers skip it and hear the
+    // name link only.
+    const avatar = document.createElement('a');
+    avatar.className = 'avatar-link';
+    avatar.href = profileUrl(post.user_id);
+    avatar.tabIndex = -1;
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.appendChild(renderAvatar(authorName, post.user_id, post.profiles ? post.profiles.avatar_url : null));
 
-    const who = document.createElement('span');
+    const who = document.createElement('a');
     who.className = 'post-author';
+    who.href = profileUrl(post.user_id);
     who.textContent = authorName;
 
     const when = document.createElement('time');

@@ -16,6 +16,7 @@ import { profileUrl } from './posters.js';
 import { showFlash } from './toast.js';
 import { toggleMute, MUTE_EVENT } from './player.js';
 import { paintSoundButton } from './feed.js';
+import { initNotifyBadge } from './notify.js';
 
 export function openAuth(tab = 'signin') {
     const dialog = document.querySelector('[data-auth-dialog]');
@@ -59,6 +60,9 @@ export function initPage() {
 
     updateProfileLinks();
     window.addEventListener(AUTH_EVENT, updateProfileLinks);
+
+    // The dot on the bell in the tab bar.
+    initNotifyBadge();
 
     // A message the previous page left, like "Posted" after compose.
     showFlash();

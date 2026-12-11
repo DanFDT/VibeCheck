@@ -194,8 +194,16 @@ function renderComment(post, comment) {
 
     const author = comment.profiles || {};
     const name = author.display_name || 'Someone';
-    const avatar = renderAvatar(name, comment.user_id, author.avatar_url || null);
-    avatar.classList.add('avatar--tiny');
+    const face = renderAvatar(name, comment.user_id, author.avatar_url || null);
+    face.classList.add('avatar--tiny');
+    // The picture leads to their profile too; the name link is the one
+    // screen readers and the Tab key get.
+    const avatar = document.createElement('a');
+    avatar.className = 'avatar-link';
+    avatar.href = profileUrl(comment.user_id);
+    avatar.tabIndex = -1;
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.appendChild(face);
 
     const text = document.createElement('p');
     text.className = 'comment__text';

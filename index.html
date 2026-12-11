@@ -13,21 +13,21 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="css/style.css?v=b82a53a1">
-    <link rel="stylesheet" href="css/feed.css?v=243e999f">
-    <link rel="stylesheet" href="css/browse.css?v=404236b1">
+    <link rel="stylesheet" href="css/feed.css?v=6ac0e889">
+    <link rel="stylesheet" href="css/browse.css?v=510e30d8">
     <link rel="stylesheet" href="css/interactions.css?v=aae2b19f">
     <!-- versions: written by a script, do not edit by hand -->
     <script type="importmap">
     {
         "imports": {
             "./js/account.js": "./js/account.js?v=8a43362c",
-            "./js/api.js": "./js/api.js?v=c058c54d",
+            "./js/api.js": "./js/api.js?v=d6315542",
             "./js/auth.js": "./js/auth.js?v=1680d2b6",
             "./js/camera.js": "./js/camera.js?v=c65ec4cc",
-            "./js/comments.js": "./js/comments.js?v=2df99dba",
+            "./js/comments.js": "./js/comments.js?v=cfb82b3e",
             "./js/compose.js": "./js/compose.js?v=001cc93e",
             "./js/config.js": "./js/config.js?v=b5562d07",
-            "./js/feed.js": "./js/feed.js?v=337f2f8b",
+            "./js/feed.js": "./js/feed.js?v=8416227a",
             "./js/follows.js": "./js/follows.js?v=32ae9560",
             "./js/home.js": "./js/home.js?v=40ed68a0",
             "./js/icons.js": "./js/icons.js?v=66260f29",
@@ -35,7 +35,9 @@
             "./js/likes.js": "./js/likes.js?v=2e3875cc",
             "./js/model.js": "./js/model.js?v=0e7dc63e",
             "./js/moods.js": "./js/moods.js?v=3a466ab4",
-            "./js/page.js": "./js/page.js?v=2035f293",
+            "./js/notifications.js": "./js/notifications.js?v=62b0c8e3",
+            "./js/notify.js": "./js/notify.js?v=b897a785",
+            "./js/page.js": "./js/page.js?v=128cdd94",
             "./js/player.js": "./js/player.js?v=48f2b6c6",
             "./js/post-menu.js": "./js/post-menu.js?v=347ff919",
             "./js/posters.js": "./js/posters.js?v=df89b7e6",
@@ -46,7 +48,7 @@
             "./js/search.js": "./js/search.js?v=1e86ad83",
             "./js/session-ui.js": "./js/session-ui.js?v=74449e7a",
             "./js/share.js": "./js/share.js?v=4065b7ea",
-            "./js/sheet.js": "./js/sheet.js?v=28f4411d",
+            "./js/sheet.js": "./js/sheet.js?v=4881cac8",
             "./js/song-card.js": "./js/song-card.js?v=186ec214",
             "./js/theme.js": "./js/theme.js?v=88b01af9",
             "./js/toast.js": "./js/toast.js?v=1721ce1d",
@@ -169,6 +171,13 @@
             <a href="compose.html" data-needs-auth>
                 <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8.5v7M8.5 12h7"/></svg>
                 <span class="visually-hidden">New post</span>
+            </a>
+            <a href="notifications.html" data-needs-auth data-notes-tab>
+                <span class="tabbar__icon">
+                    <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                    <span class="tabbar__dot" data-notify-badge hidden></span>
+                </span>
+                <span class="visually-hidden">Notifications</span>
             </a>
             <a href="profile.html" data-needs-auth data-my-profile>
                 <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/></svg>

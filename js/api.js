@@ -623,6 +623,77 @@ async function setSessionName(name) {
 
 
 /* ------------------------------------------------------------------ */
+/* notifications                                                       */
+/* ------------------------------------------------------------------ */
+
+/*
+ * There is no notifications table. Everything worth telling you about is
+ * already a row somewhere: a like or a comment on one of your posts, or a
+ * follow of you. So the notifications are three ordinary reads, made at
+ * the same time, which notifications.js merges into one list.
+ *
+ * "posts!inner(...)" with "posts.user_id=eq.<you>" keeps only likes and
+ * comments whose post is yours; "!inner" is what turns the embedded post
+ * into a filter instead of an optional extra. Your own likes and comments
+ * on your own posts are left out (user_id=neq.<you>).
+ */
+const WHO = 'display_name,avatar_url,username';
+
+async function readRows(table, params) {
+    const query = new URLSearchParams(params);
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, { headers: baseHeaders() });
+    if (!response.ok) throw await readError(response);
+    return response.json();
+}
+
+function activityParams(userId, select, limit) {
+    return {
+        select,
+        'posts.user_id': `eq.${userId}`,
+        user_id: `neq.${userId}`,
+        order: 'created_at.desc',
+        limit: String(limit),
+    };
+}
+
+export async function listActivity(userId, { limit = 60 } = {}) {
+    const [likes, comments, follows] = await Promise.all([
+        readRows('likes', activityParams(userId,
+            `created_at,user_id,post_id,profiles!user_id(${WHO}),posts!inner(user_id,photos)`, limit)),
+        // Comments may not exist yet (their SQL not run): no comments then.
+        readRows('comments', activityParams(userId,
+            `id,created_at,user_id,post_id,body,profiles!user_id(${WHO}),posts!inner(user_id,photos)`, limit))
+            .catch((err) => {
+                if (err.status === 404) return [];
+                throw err;
+            }),
+        readRows('follows', {
+            select: `created_at,follower_id,profiles!follower_id(id,${WHO})`,
+            followee_id: `eq.${userId}`,
+            order: 'created_at.desc',
+            limit: String(limit),
+        }),
+    ]);
+    return { likes, comments, follows };
+}
+
+/*
+ * Just the time of the newest thing that happened to you, for the dot on
+ * the bell: the same three reads, one row each, created_at only.
+ */
+export async function latestActivityTime(userId) {
+    const one = (table, params) => readRows(table, params).catch(() => []);
+    const results = await Promise.all([
+        one('likes', activityParams(userId, 'created_at,posts!inner(user_id)', 1)),
+        one('comments', activityParams(userId, 'created_at,posts!inner(user_id)', 1)),
+        one('follows', { select: 'created_at', followee_id: `eq.${userId}`, order: 'created_at.desc', limit: '1' }),
+    ]);
+    const times = results.flat().map((row) => row.created_at);
+    return times.sort().pop() || null;
+}
+
+
+/* ------------------------------------------------------------------ */
 /* comments                                                            */
 /* ------------------------------------------------------------------ */
 

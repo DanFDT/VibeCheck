@@ -110,6 +110,14 @@ export function createPostSheet({ dialog, onDelete }) {
         body.replaceChildren(card);
         body.scrollTop = 0;
 
+        // Opened from a comment notification: show the comments straight
+        // away, once.
+        if (entry.showComments) {
+            entry.showComments = false;
+            const bubble = card.querySelector('.comment-button[aria-expanded="false"]');
+            if (bubble) bubble.click();
+        }
+
         const many = entry.posts.length > 1;
         if (pager) pager.hidden = !many;
         if (many) {
@@ -140,12 +148,12 @@ export function createPostSheet({ dialog, onDelete }) {
      * Open one or more posts. A calendar day with three posts opens all
      * three, one at a time, newest first, with a pager in the top bar.
      */
-    function openPosts(posts, { label = '' } = {}) {
+    function openPosts(posts, { label = '', showComments = false } = {}) {
         const list = (posts || []).filter(Boolean);
         if (list.length === 0) return;
         release();
 
-        current = { posts: list, cards: new Map(), index: 0, label };
+        current = { posts: list, cards: new Map(), index: 0, label, showComments };
         // Measure every post of the day straight away, in the background,
         // so stepping to the next one never waits.
         current.sized = list.map((post) => withPhotoSizes(post));
@@ -159,8 +167,8 @@ export function createPostSheet({ dialog, onDelete }) {
         body.focus({ preventScroll: true });
     }
 
-    function open(post) {
-        openPosts([post]);
+    function open(post, options = {}) {
+        openPosts([post], options);
     }
 
     if (prevButton) prevButton.addEventListener('click', () => step(-1));
