@@ -829,68 +829,6 @@ body.is-dropping::before {
 .bar-romantic   { background: var(--mood-romantic); }
 .bar-nostalgic  { background: var(--mood-nostalgic); }
 
-/* ---- about.html ---- */
-
-.page-about main {
-    padding-block: 2rem 0;
-}
-
-.about-intro {
-    padding-block: 2rem 4rem;
-}
-
-.about-intro .lead {
-    margin-top: 1.25rem;
-}
-
-.about-section {
-    padding-block: 5rem;
-}
-
-.about-section--surface {
-    background: var(--surface);
-}
-
-.about-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 2rem;
-    align-items: start;
-}
-
-@media (min-width: 720px) {
-    .about-grid {
-        grid-template-columns: 2fr 3fr;
-        gap: 3rem;
-    }
-}
-
-.about-grid--split {
-    align-items: center;
-}
-
-@media (min-width: 720px) {
-    .about-grid--split {
-        grid-template-columns: 1fr 1fr;
-    }
-}
-
-.about-body p + p {
-    margin-top: 1em;
-}
-
-.mood-map {
-    width: 100%;
-    max-width: 320px;
-    color: var(--muted);
-    display: block;
-}
-
-.about-close {
-    padding-block: 4rem 6rem;
-    color: var(--muted);
-}
-
 /* ---- compose: choosing a song and writing the post ---- */
 
 .song-card.is-chosen {
