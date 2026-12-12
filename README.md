@@ -98,4 +98,8 @@ Supabase SQL editor; it is safe to run again.
 
 ## AI use
 
-How AI was used to build this project is described in the final report.
+I planned the app and implemented most of its features myself first, then used
+AI to help test the code, investigate bugs, and refine the design and behavior.
+I wrote the Node.js and Express server files in week 4 and used AI to review
+and improve them afterward. The final stage focused on checks and fixes,
+followed by deploying the completed app to Render.

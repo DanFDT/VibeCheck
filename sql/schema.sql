@@ -119,10 +119,19 @@ alter table public.posts
     add column if not exists photos jsonb not null default '[]'::jsonb;
 
 -- Fold any existing single photo into the array, once
-update public.posts
-   set photos = jsonb_build_array(photo_url)
- where jsonb_array_length(photos) = 0
-   and photo_url is not null;
+do $$
+begin
+    if exists (
+        select 1 from information_schema.columns
+        where table_schema = 'public' and table_name = 'posts' and column_name = 'photo_url'
+    ) then
+        execute 'update public.posts
+                    set photos = jsonb_build_array(photo_url)
+                  where jsonb_array_length(photos) = 0
+                    and photo_url is not null';
+    end if;
+end
+$$;
 
 alter table public.posts drop column if exists photo_url;
 

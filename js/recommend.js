@@ -79,7 +79,7 @@ export function songKey(song) {
     return `${fold(title)}|${fold(artist)}`;
 }
 
-// Small seeded generator so a given photo always produces the same picks
+// Seeded generator for the shuffle within one recommendation run
 function makeRandom(seed) {
     let a = seed >>> 0;
     return function random() {
@@ -133,7 +133,7 @@ function orderWithinMood(mood, candidates, random) {
         if (older.length >= DRAW_WINDOW) pool = older;
     }
 
-    // Seeded shuffle, so the order is stable for a given photo but differs between photos
+    // Shuffle once per run; the queue keeps this order when more songs are shown
     const ordered = pool.slice();
     for (let i = ordered.length - 1; i > 0; i -= 1) {
         const j = Math.floor(random() * (i + 1));
@@ -146,7 +146,7 @@ function orderWithinMood(mood, candidates, random) {
 export async function recommend(scored, limit = MAX_QUEUE) {
     const songs = await loadSongs();
 
-    // Group once, so this does not re-scan all 2011 rows per mood
+    // Group once, so this does not re-scan the full song list per mood
     const byLabel = new Map();
     for (const song of songs) {
         const label = song.mood;

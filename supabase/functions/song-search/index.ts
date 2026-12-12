@@ -8,9 +8,9 @@
  * search failed on every iPhone. From here the request comes from a
  * server, which Apple answers like any other.
  *
- * The site still asks Apple directly wherever that works (computers,
- * Android) and only comes here when it does not, so this stays well
- * inside the free tier.
+ * On Render, the site tries its Express search endpoint first. GitHub
+ * Pages starts with direct Apple requests. This function is a fallback
+ * when the earlier search sources fail; successful sources are reused.
  *
  * Deployed from the Supabase dashboard (Edge Functions -> Via editor),
  * named song-search. Verify JWT is on, so the site sends its
