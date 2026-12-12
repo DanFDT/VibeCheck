@@ -1,9 +1,4 @@
-// Starter data: the test account, its posts, and it following everyone.
-// Runs when the server starts (and with `npm run seed`). If the test
-// account already has posts it does nothing, so restarts are safe.
-//
-// Needs TEST_EMAIL and TEST_PASSWORD in the environment (Render ->
-// Environment). Without them it just skips.
+// Starter data: the test account, its posts, and it following everyone
 
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';

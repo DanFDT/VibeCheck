@@ -1,18 +1,4 @@
-/*
- * profile-edit.js
- *
- * The Edit profile dialog on your own profile: your name, your @username
- * and a short bio. (Your picture is changed by tapping it, in profile.js.)
- *
- * The form opens filled in with what you have now, and Save sends only
- * the fields you actually changed, so saving nothing costs no request.
- *
- * The username is checked as you type, the same way sign up does it:
- * lowercased, anything that is not a letter, digit or _ dropped, and after
- * a short pause one request to see whether someone else has it. Your own
- * current username counts as free. The database's unique index still has
- * the last word, in case two people take the same name at once.
- */
+// The Edit profile dialog on your own profile: your name, your @username and a short bio
 
 import { updateProfile, isUsernameFree, USERNAME_PATTERN } from './api.js';
 import { cleanUsername } from './auth.js';
@@ -59,7 +45,7 @@ export function initProfileEditor({ onSaved }) {
         bioLeft.textContent = `${left} left`;
     }
 
-    /* true when the name is usable: valid, and yours or nobody's. */
+    // true when the name is usable: valid, and yours or nobody's
     async function checkUsername() {
         const name = userInput.value;
         if (!USERNAME_PATTERN.test(name)) {
@@ -74,11 +60,11 @@ export function initProfileEditor({ onSaved }) {
             try {
                 known.set(name, await isUsernameFree(name));
             } catch (err) {
-                // Cannot tell right now; the database still refuses a clash.
+                // Cannot tell right now; the database still refuses a clash
                 say('', '');
                 return true;
             }
-            // Typed on while that was being asked: the newer check speaks.
+            // Typed on while that was being asked: the newer check speaks
             if (name !== userInput.value) return known.get(name);
         }
         const free = known.get(name);
@@ -95,7 +81,7 @@ export function initProfileEditor({ onSaved }) {
 
     bioInput.addEventListener('input', paintBioLeft);
 
-    /* Only what is different from now, trimmed. */
+    // Only what is different from now, trimmed
     function changes() {
         const next = {
             display_name: nameInput.value.trim().replace(/\s+/g, ' '),

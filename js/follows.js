@@ -1,17 +1,4 @@
-/*
- * follows.js
- *
- * Who you follow, and the Follow button.
- *
- * The same idea as likes.js: the state lives here once, as a Set of the
- * ids you follow, and buttons never change themselves. A tap asks the
- * store to change, the store fires one event, and every Follow button for
- * that person repaints, wherever it is on the page (a search result, a
- * profile header).
- *
- * Optimistic, like the heart: the button flips at once, then the request
- * goes out, and if it fails it flips back with a toast.
- */
+// Who you follow, and the Follow button
 
 import { listFollowing, follow, unfollow, getUser, isSignedIn } from './api.js';
 import { toast } from './toast.js';
@@ -23,7 +10,7 @@ let loadedFor = null;     // whose follows are in the Set
 let loading = null;
 const pending = new Set();
 
-/* Fetch the signed in person's follows once; later calls reuse them. */
+// Fetch the signed in person's follows once; later calls reuse them
 export async function loadFollowing() {
     const user = getUser();
     if (!user) {
@@ -39,7 +26,7 @@ export async function loadFollowing() {
             following = new Set(await listFollowing(user.id));
             loadedFor = user.id;
         } catch (err) {
-            // Until the follows SQL is run the table is missing (404).
+            // Until the follows SQL is run the table is missing (404)
             console.warn('[vibecheck] could not load follows:', err);
             following = new Set();
         } finally {
@@ -51,7 +38,7 @@ export async function loadFollowing() {
     return loading;
 }
 
-/* After sign out or a different sign in. */
+// After sign out or a different sign in
 export function resetFollowing() {
     following = new Set();
     loadedFor = null;
@@ -61,7 +48,7 @@ export function isFollowing(userId) {
     return following.has(userId);
 }
 
-/* A copy, so nobody outside can change the Set behind the store's back. */
+// A copy, so nobody outside can change the Set behind the store's back
 export function followingIds() {
     return [...following];
 }
@@ -100,11 +87,7 @@ function paint(button) {
     button.setAttribute('aria-pressed', String(on));
 }
 
-/*
- * A Follow button for one person. Nothing for yourself. Signed out it
- * still shows, and the page's [data-needs-auth] handler turns the tap
- * into the sign in dialog.
- */
+// A Follow button for one person
 export function renderFollowButton(userId) {
     const me = getUser();
     if (me && me.id === userId) return null;
@@ -117,9 +100,7 @@ export function renderFollowButton(userId) {
     paint(button);
 
     button.addEventListener('click', (event) => {
-        // The button can sit inside a link (a search result), so never
-        // follow the link. Signed out, let the click carry on up to the
-        // page's sign in handler.
+        // The button can sit inside a link (a search result), so never follow the link
         event.preventDefault();
         if (!isSignedIn()) return;
         event.stopPropagation();

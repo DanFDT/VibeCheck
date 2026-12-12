@@ -1,20 +1,4 @@
-/*
- * moods.js
- *
- * A mood someone types in themselves ("cozy", "gym day", "missing home").
- *
- * The post keeps two things: the words they typed, which is what the post
- * shows, and one of the seven built in moods, which gives it a colour,
- * picks its songs and counts toward today's vibe. This file finds that
- * built in mood from the words.
- *
- * It is a word list, not the AI model: the model reads photos, and a
- * short Map of everyday words is quicker and easier to reason about. A
- * word typed matches a key it starts with, so "tired" and "tiredness"
- * both land on calm, and Korean the same way, so "행복해" finds 행복.
- * English keys shorter than four letters must match the whole word, or "mad"
- * would catch "made" and "fun" would catch "funeral".
- */
+// A mood someone types in themselves ("cozy", "gym day", "missing home")
 
 const MOOD_WORDS = new Map([
     ['joyful', [
@@ -60,37 +44,31 @@ const MOOD_WORDS = new Map([
     ]],
 ]);
 
-// Longest key first, so "moody" (dark) is tried before "mood" and a long
-// specific word wins over a short general one.
+// Longest key first, so "moody"
 const KEYS = [...MOOD_WORDS]
     .flatMap(([mood, words]) => words.map((word) => ({ word, mood })))
     .sort((a, b) => b.word.length - a.word.length);
 
 export const MOOD_LABEL_MAX = 24;
 
-// Korean keys are short by nature (행복, 밤) and still need to match the
-// start of a longer word (행복해), so the whole word rule is English only.
+// Korean keys are short by nature (행복
 function isShortEnglish(key) {
     return key.length < 4 && /^[a-z]+$/.test(key);
 }
 
-/* What someone typed, tidied: one line, single spaces, at most 24 letters. */
+// What someone typed, tidied: one line, single spaces, at most 24 letters
 export function cleanMoodLabel(text) {
     return String(text || '').replace(/\s+/g, ' ').trim().slice(0, MOOD_LABEL_MAX);
 }
 
-/*
- * The built in mood closest to the words, or `fallback` when none of the
- * words is known. The first word with a match decides, so "sad but cozy"
- * is melancholy.
- */
+// The built in mood closest to the words, or `fallback` when none of the words is known
 export function moodFromWords(text, fallback) {
     const words = String(text || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     for (const word of words) {
         const hit = KEYS.find(({ word: key }) => (isShortEnglish(key) ? word === key : word.startsWith(key)));
         if (hit) return hit.mood;
     }
-    // A phrase like "back then" spans two words, so try the whole text too.
+    // A phrase like "back then" spans two words, so try the whole text too
     const whole = String(text || '').toLowerCase();
     const phrase = KEYS.find(({ word }) => word.includes(' ') && whole.includes(word));
     return phrase ? phrase.mood : fallback;

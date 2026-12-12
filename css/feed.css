@@ -1,27 +1,17 @@
-/*
- * feed.css
- *
- * The feed, the top bar, and the sign in dialog.
- *
- * One column with the photo doing the work. Surfaces are told apart from
- * the ground by a tone step only: no borders, no drop shadows, no blur.
- * Corners are square throughout; avatars are the one round shape, because
- * they stand for a person rather than a panel.
- */
+/* The feed, the top bar, and the sign in dialog */
 
 :root {
     --feed-width: 30rem;      /* about 480px: a comfortable single-photo column */
     --top-height: 3.5rem;
 }
 
-/* ---- top bar ---- */
+/* top bar */
 
 .site-top {
     position: sticky;
     top: 0;
     z-index: 20;
-    /* The page ground rather than a floating bar, so content passes
-       cleanly underneath with no blur and no hairline. */
+    /* The page ground rather than a floating bar */
     background: var(--bg);
 }
 
@@ -51,7 +41,7 @@
 }
 .top-post:hover { color: var(--ink); }
 
-/* ---- avatars ---- */
+/* avatars */
 
 .avatar {
     width: 2rem;
@@ -92,7 +82,7 @@
 .avatar--nostalgic  { background: var(--mood-nostalgic); }
 .avatar--dark       { background: var(--mood-dark); }
 
-/* ---- account menu ---- */
+/* account menu */
 
 .account-menu {
     position: absolute;
@@ -127,7 +117,7 @@
 .account-menu a:hover,
 .account-menu button:hover { background: var(--bg); }
 
-/* ---- the list ---- */
+/* the list */
 
 .feed {
     max-width: var(--feed-width);
@@ -173,7 +163,7 @@
     font-size: var(--step-small);
 }
 
-/* ---- one post ---- */
+/* one post */
 
 .post-card { display: block; }
 
@@ -184,8 +174,7 @@
     padding-bottom: 0.7rem;
 }
 
-/* Everything in the row keeps its size except the name block, which is
-   the one that gives way, with "..." on a long name. */
+/* Everything in the row keeps its size except the name block */
 .post-meta > * { flex: none; }
 .post-meta > .post-who {
     flex: 1 1 auto;
@@ -195,7 +184,7 @@
     line-height: 1.25;
 }
 
-/* A profile picture that is also a link to that profile. */
+/* A profile picture that is also a link to that profile */
 .avatar-link {
     flex: none;
     display: inline-flex;
@@ -227,8 +216,7 @@
     text-overflow: ellipsis;
 }
 
-/* The mood as a soft pill: a pale wash of its colour, its name in the
-   colour itself, and a dot in front, like the dots on the feed cards. */
+/* The mood as a soft pill: a pale wash of its colour, its name in the colour itself */
 .mood-chip {
     --chip: var(--muted);
     margin-left: auto;
@@ -259,11 +247,7 @@
 .mood-chip--nostalgic  { --chip: var(--mood-nostalgic); }
 .mood-chip--dark       { --chip: var(--mood-dark); }
 
-/*
- * The shape comes from the photo, set inline per post, with 4:5 as the
- * fallback while anything is unknown. The background shows through as the
- * bars on a slide whose shape differs from the post's.
- */
+/* The shape comes from the photo, set inline per post */
 .post-photo {
     width: 100%;
     height: auto;
@@ -273,7 +257,7 @@
     background: var(--bg);
 }
 
-/* The track carries the shape for a carousel; its slides fill it. */
+/* The track carries the shape for a carousel; its slides fill it */
 .gallery-track { aspect-ratio: var(--post-ratio, 4 / 5); }
 .gallery-track .post-photo {
     aspect-ratio: auto;
@@ -328,7 +312,7 @@
 .post-menu__button[aria-expanded="true"] { background: var(--surface); }
 .post-menu__button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-/* Drops down from the dots, lined up with their right edge. */
+/* Drops down from the dots, lined up with their right edge */
 .post-menu__list {
     position: absolute;
     z-index: 5;
@@ -380,9 +364,7 @@
     color: var(--muted);
 }
 
-/* ==================================================================
-   Sign in dialog
-   ================================================================== */
+/* Sign in dialog */
 
 .auth-dialog {
     border: 0;
@@ -434,7 +416,7 @@
 }
 .auth-tab.is-active {
     color: var(--ink);
-    /* A thick bar is a graphic element; a hairline would be a tell. */
+    /* A thick bar is a graphic element; a hairline would be a tell */
     box-shadow: inset 0 -3px 0 0 var(--accent);
 }
 
@@ -488,10 +470,10 @@
     border: 0;
 }
 
-/* ---- the phone is its own composition ---- */
+/* the phone is its own composition */
 
 @media (max-width: 30rem) {
-    /* Edge to edge photos, but text keeps its margin. */
+    /* Edge to edge photos, but text keeps its margin */
     .feed { padding-inline: 0; }
     .feed-state,
     .feed-invite,
@@ -501,9 +483,7 @@
     .feed-list { gap: 2rem; }
 }
 
-/* ==================================================================
-   Photo carousel
-   ================================================================== */
+/* Photo carousel */
 
 .gallery { position: relative; }
 
@@ -511,15 +491,12 @@
     display: grid;
     grid-auto-flow: column;
     grid-auto-columns: 100%;
-    /* The row is exactly the track's height, which comes from the post's
-       shape. Left to itself the row grows to the tallest photo, so a
-       portrait photo after a landscape one made every slide too tall:
-       cropped, and scrollable up and down inside the post. */
+    /* The row is exactly the track's height, which comes from the post's shape */
     grid-template-rows: 100%;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
-    /* Native swiping, native keyboard scrolling, no JS and no library. */
+    /* Native swiping, native keyboard scrolling, no JS and no library */
     scroll-snap-type: x mandatory;
     scrollbar-width: none;
 }
@@ -557,13 +534,7 @@
 .gallery-dot.is-current { background: var(--muted); }
 
 
-/* ==================================================================
-   The song box
-   ------------------------------------------------------------------
-   One fixed-height unit, whatever the song is called. The text column
-   is clipped and scrolls sideways when it overruns, so a long title
-   never changes the shape of the box.
-   ================================================================== */
+/* The song box */
 
 .song-box {
     position: relative;
@@ -583,8 +554,7 @@
     background: var(--surface);
 }
 
-/* minmax(0, 1fr) above plus this is what actually lets the middle column
-   shrink; without it a long title pushes the controls off the card. */
+/* minmax(0, 1fr) above plus this is what actually lets the middle column shrink */
 .song-text {
     min-width: 0;
     display: flex;
@@ -615,8 +585,7 @@
     will-change: transform;
 }
 
-/* Two copies side by side, shifted by exactly half the pair, so the loop
-   has no visible jump. */
+/* Two copies side by side, shifted by exactly half the pair */
 .song-line.is-scrolling .song-scroll {
     animation: song-marquee var(--marquee-duration, 10s) linear infinite;
 }
@@ -627,8 +596,7 @@
     to   { transform: translateX(calc(-50% - 1rem)); }
 }
 
-/* Motion here is decoration, not information: the full text is reachable
-   by other means, so switch it off when asked. */
+/* Motion here is decoration, not information: the full text is reachable by other means */
 @media (prefers-reduced-motion: reduce) {
     .song-line.is-scrolling .song-scroll { animation: none; }
     .song-line.is-scrolling { text-overflow: ellipsis; }
@@ -670,9 +638,7 @@
 .song-icon--spotify:hover { color: #1DB954; }
 .song-icon--youtube:hover { color: #FF0000; }
 
-/* The Spotify iframe is the audio engine, not the interface. It is kept
-   in the layout (not display:none, which suspends it in some browsers)
-   but takes no space. */
+/* The Spotify iframe is the audio engine, not the interface */
 .song-embed {
     position: absolute;
     width: 1px;
@@ -683,8 +649,7 @@
     opacity: 0;
     pointer-events: none;
 }
-/* The iframe Spotify swaps in sizes itself; the wrapper above is what
-   actually keeps it out of the layout. */
+/* The iframe Spotify swaps in sizes itself */
 .song-embed iframe {
     width: 300px;
     height: 80px;
@@ -693,7 +658,7 @@
 
 .post-card.is-playing .song-box { outline: 2px solid var(--accent); outline-offset: -2px; }
 
-/* ---- scrub bar ---- */
+/* scrub bar */
 
 .song-progress {
     position: absolute;
@@ -705,8 +670,7 @@
     cursor: pointer;
     touch-action: none;
 }
-/* A 4px bar is too thin to grab, so the hit area reaches above it
-   without changing what you see. */
+/* A 4px bar is too thin to grab */
 .song-progress::before {
     content: '';
     position: absolute;
@@ -727,12 +691,12 @@
     pointer-events: none;
 }
 
-/* ---- dragging the gallery ---- */
+/* dragging the gallery */
 
 .gallery-track { cursor: grab; }
 .gallery-track.is-dragging {
     cursor: grabbing;
-    /* Stop text and images being selected mid-drag. */
+    /* Stop text and images being selected mid-drag */
     user-select: none;
 }
 .gallery-track img { -webkit-user-drag: none; user-select: none; }

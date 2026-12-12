@@ -1,6 +1,4 @@
-// VibeCheck server (Node.js + Express)
-// Serves the site, has a small API, and loads the starter data on startup.
-// Posts, accounts and photos live in Supabase.
+// VibeCheck server (Node.js + Express): serves the site and a small API
 
 import express from 'express';
 import path from 'node:path';
@@ -19,8 +17,7 @@ app.get('/api/health', (req, res) => {
     res.json({ ok: true, time: new Date().toISOString() });
 });
 
-// Song search. iPhones get redirected to the Music app when they ask
-// iTunes directly, so the browser asks here and the server asks Apple.
+// Song search
 app.get('/api/songs/search', async (req, res) => {
     const term = String(req.query.term || '').trim().slice(0, 100);
     if (!term) return res.json({ resultCount: 0, results: [] });

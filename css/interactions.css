@@ -1,25 +1,13 @@
-/*
- * interactions.css
- *
- * Motion and feedback shared by every page:
- * - page to page view transitions
- * - toasts
- * - avatar pictures and the profile picture picker
- *
- * Every animation here is decoration, so all of it switches off under
- * prefers-reduced-motion.
- */
+/* Motion and feedback shared by every page: page transitions and toasts */
 
-/* ---- page to page ---- */
+/* page to page */
 
-/* Same origin navigations cross-fade instead of flashing white. Browsers
-   without cross-document view transitions just navigate as before. */
+/* Same origin navigations cross-fade instead of flashing white */
 @view-transition {
     navigation: auto;
 }
 
-/* The top bar and tab bar are on every page, so they hold still while the
-   content between them changes. */
+/* The top bar and tab bar are on every page */
 .site-top { view-transition-name: top-bar; }
 .tabbar   { view-transition-name: tab-bar; }
 
@@ -29,7 +17,7 @@
     animation-timing-function: ease-out;
 }
 
-/* The calendar swaps months in place: name it so only it fades. */
+/* The calendar swaps months in place: name it so only it fades */
 .calendar__days { view-transition-name: month-days; }
 
 ::view-transition-old(month-days),
@@ -37,7 +25,7 @@
     animation-duration: 0.2s;
 }
 
-/* ---- toasts ---- */
+/* toasts */
 
 .toasts {
     position: fixed;
@@ -79,7 +67,7 @@
     color: var(--accent-ink);
 }
 
-/* ---- avatars with pictures ---- */
+/* avatars with pictures */
 
 .avatar,
 .poster__face {
@@ -96,12 +84,11 @@
     border-radius: 50%;
 }
 
-/* With a picture loaded the initials stay in the DOM, as the fallback,
-   but out of sight. */
+/* With a picture loaded the initials stay in the DOM, as the fallback, but out of sight */
 .has-image > .avatar__initials,
 .has-image > .avatar__mark { visibility: hidden; }
 
-/* ---- the profile picture picker ---- */
+/* the profile picture picker */
 
 .avatar-picker {
     position: relative;
@@ -136,7 +123,7 @@
     to { opacity: 0.35; }
 }
 
-/* ---- reduced motion ---- */
+/* reduced motion */
 
 @media (prefers-reduced-motion: reduce) {
     @view-transition { navigation: none; }

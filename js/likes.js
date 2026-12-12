@@ -1,23 +1,4 @@
-/*
- * likes.js
- *
- * The like button, and what it knows: for each post on screen, how many
- * likes it has and whether you are one of them.
- *
- * State lives here once, in a Map keyed by post id, not in the buttons.
- * The same post can be on screen twice (its card in the feed and the open
- * post above it), so a button never changes itself: it asks the store to
- * change, and the store fires one event that repaints every button for
- * that post.
- *
- * Tapping is optimistic. The heart fills and the count moves at once,
- * then the request goes out; if it fails, both go back and a toast says
- * so. Waiting for the server on every tap would make the heart feel slow.
- *
- * Until the likes table exists (its SQL not run yet), the first request
- * comes back 404, likes switch off for the visit, and the buttons hide
- * instead of showing a count that is always zero.
- */
+// The like button and like counts
 
 import { listLikes, addLike, removeLike, getUser, isSignedIn, ApiError } from './api.js';
 import { icon } from './icons.js';
@@ -33,10 +14,7 @@ function emit(postId) {
     document.dispatchEvent(new CustomEvent(LIKES_EVENT, { detail: { postId } }));
 }
 
-/*
- * Fetch likes for any of these posts not already known. One request for
- * the lot; the rows are counted here with a Map.
- */
+// Fetch likes for any of these posts not already known
 export async function loadLikes(postIds, { force = false } = {}) {
     if (!available) return;
     const wanted = [...new Set(postIds)].filter((id) => force || !state.has(id));
@@ -67,7 +45,7 @@ export async function loadLikes(postIds, { force = false } = {}) {
     for (const id of wanted) emit(id);
 }
 
-/* Forget everything, for when the person signed in changes. */
+// Forget everything, for when the person signed in changes
 export function resetLikes() {
     state.clear();
 }
@@ -80,7 +58,7 @@ export async function toggleLike(postId) {
     const entry = state.get(postId);
     if (!entry || pending.has(postId)) return;
 
-    // Change first, ask second.
+    // Change first, ask second
     const liking = !entry.mine;
     entry.mine = liking;
     entry.count += liking ? 1 : -1;
@@ -101,7 +79,7 @@ export async function toggleLike(postId) {
     }
 }
 
-/* ---- the button ---- */
+// the button
 
 function paint(button) {
     const entry = state.get(button.dataset.likeFor);
@@ -118,10 +96,7 @@ function paint(button) {
     button.setAttribute('aria-label', `${liked ? 'Unlike' : 'Like'}, ${entry.count} ${entry.count === 1 ? 'like' : 'likes'}`);
 }
 
-/*
- * A heart with a count. Signed out, it carries data-needs-auth, so the
- * page's one listener opens the sign in dialog instead.
- */
+// A heart with a count
 export function renderLikeButton(postId, { size = 18 } = {}) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -138,8 +113,7 @@ export function renderLikeButton(postId, { size = 18 } = {}) {
     count.setAttribute('aria-hidden', 'true');
     button.append(glyph, count);
 
-    // Let the click bubble: signed out, the page's data-needs-auth listener
-    // up at the document is what opens the sign in dialog.
+    // Let the click bubble: signed out
     button.addEventListener('click', () => {
         if (!isSignedIn()) return;
         toggleLike(postId);
@@ -149,8 +123,7 @@ export function renderLikeButton(postId, { size = 18 } = {}) {
     return button;
 }
 
-// One listener repaints every button for the post that changed, or all of
-// them when likes switch off.
+// One listener repaints every button for the post that changed
 document.addEventListener(LIKES_EVENT, (event) => {
     const { postId } = event.detail || {};
     const selector = postId ? `[data-like-for="${CSS.escape(postId)}"]` : '[data-like-for]';

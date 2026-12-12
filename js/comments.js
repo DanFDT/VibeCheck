@@ -1,34 +1,4 @@
-/*
- * comments.js
- *
- * Comments, in three places:
- *
- *   - a feed card shows the count and a preview of the newest two;
- *   - an open post shows every comment straight away, with replies
- *     threaded under the comment they answer;
- *   - the box to write one sits at the bottom of the open post the whole
- *     time, and Reply on any comment turns it into a reply.
- *
- * Threads are one level deep, the way most apps show them. Replying to a
- * reply joins the same thread and starts with "@name", so it is still
- * clear who is being answered.
- *
- * Built the same way as likes.js. What is known lives here once, in Maps
- * keyed by post id (the count, a preview, and the full list once a post
- * is opened), not in the elements. Anything that changes the store fires
- * one event, and every count, preview and list on the page for that post
- * repaints from the store. So the card in the feed and the open post
- * above it can never disagree.
- *
- * Posting and deleting are optimistic. A new comment shows at once, faded
- * until the server has it; a deleted one goes at once, with its replies.
- * If the request fails, the change is undone, your words go back in the
- * box, and a toast says so.
- *
- * Until the comments table exists (its SQL not run yet), the first
- * request comes back 404, comments switch off for the visit, and
- * everything about them hides.
- */
+// Comments: counts and previews on feed cards, threads and replies in an open post
 
 import { listComments, listCommentPreviews, addComment, deleteComment, getUser, ApiError, COMMENT_MAX } from './api.js';
 import { renderAvatar } from './account.js';
@@ -59,10 +29,7 @@ function switchOff() {
     document.dispatchEvent(new CustomEvent(COMMENTS_EVENT, { detail: { postId: null } }));
 }
 
-/*
- * The count and preview for each of these posts, for any not already
- * known. One request for the lot, sorted out here.
- */
+// The count and preview for each of these posts, for any not already known
 export async function loadCommentCounts(postIds, { force = false } = {}) {
     if (!available) return;
     const wanted = [...new Set(postIds)].filter((id) => force || !counts.has(id));
@@ -80,7 +47,7 @@ export async function loadCommentCounts(postIds, { force = false } = {}) {
         counts.set(id, 0);
         previews.set(id, []);
     }
-    // Newest first, so the first few of each post are its preview.
+    // Newest first, so the first few of each post are its preview
     for (const row of rows) {
         counts.set(row.post_id, counts.get(row.post_id) + 1);
         const preview = previews.get(row.post_id);
@@ -89,7 +56,7 @@ export async function loadCommentCounts(postIds, { force = false } = {}) {
     for (const id of wanted) emit(id);
 }
 
-/* Forget everything, for when the person signed in changes. */
+// Forget everything, for when the person signed in changes
 export function resetComments() {
     counts.clear();
     previews.clear();
@@ -97,7 +64,7 @@ export function resetComments() {
     loading.clear();
 }
 
-/* The comments on one post, fetched once and then kept. */
+// The comments on one post, fetched once and then kept
 function loadList(postId) {
     if (lists.has(postId)) return Promise.resolve(lists.get(postId));
     if (loading.has(postId)) return loading.get(postId);
@@ -118,22 +85,21 @@ function loadList(postId) {
     return request;
 }
 
-/* The newest few: from the full list once it is here, so a comment just
-   posted in the open post shows on the card behind it too. */
+// The newest few: from the full list once it is here
 function previewOf(postId) {
     const list = lists.get(postId);
     if (list) return list.filter((c) => !c.pending).slice(-PREVIEW_SIZE).reverse();
     return previews.get(postId) || [];
 }
 
-/* ---- writing and deleting ---- */
+// writing and deleting
 
 async function postComment(post, text, parentId) {
     const me = getUser();
     const list = lists.get(post.id) || [];
     lists.set(post.id, list);
 
-    // Shown straight away, marked as waiting.
+    // Shown straight away, marked as waiting
     const draft = {
         id: `pending-${++pendingId}`,
         post_id: post.id,
@@ -165,7 +131,7 @@ async function postComment(post, text, parentId) {
     }
 }
 
-/* A comment goes with its replies, the same as the database does it. */
+// A comment goes with its replies, the same as the database does it
 async function removeComment(post, comment) {
     const list = lists.get(post.id);
     if (!list || !list.includes(comment)) return;
@@ -187,12 +153,9 @@ async function removeComment(post, comment) {
     }
 }
 
-/* ---- on a feed card: the count and a preview ---- */
+// on a feed card: the count and a preview
 
-/*
- * A bubble and a number. Not a button: on a feed card a tap anywhere
- * opens the post, which is where the comments are.
- */
+// A bubble and a number
 export function renderCommentCount(postId) {
     const el = document.createElement('span');
     el.className = 'comment-count';
@@ -209,11 +172,7 @@ function paintCount(el) {
     el.setAttribute('aria-label', `${n} ${n === 1 ? 'comment' : 'comments'}`);
 }
 
-/*
- * "Mina so good", "Jun where is this", and "View all 5 comments" when
- * there are more. Plain text inside the card, so a tap on it opens the
- * post like a tap anywhere else.
- */
+// "Mina so good", "Jun where is this", and "View all 5 comments" when there are more
 export function renderCommentPreview(postId) {
     const el = document.createElement('div');
     el.className = 'tile__comments';
@@ -238,7 +197,7 @@ function paintPreview(el) {
         more.textContent = `View all ${n} comments`;
         lines.push(more);
     }
-    // Oldest of the few first, so they read like the conversation does.
+    // Oldest of the few first, so they read like the conversation does
     for (const row of rows.slice().reverse()) {
         const line = document.createElement('p');
         line.className = 'tile__comment';
@@ -251,13 +210,13 @@ function paintPreview(el) {
     el.replaceChildren(...lines);
 }
 
-/* ---- the open post ---- */
+// the open post
 
 function nameOf(comment) {
     return (comment.profiles && comment.profiles.display_name) || 'Someone';
 }
 
-/* What goes after "@" when answering this person. */
+// What goes after "@" when answering this person
 function handleOf(comment) {
     const who = comment.profiles || {};
     return who.username || (who.display_name || 'someone').replace(/\s+/g, '');
@@ -279,8 +238,7 @@ function renderComment(post, comment, panel) {
     const name = nameOf(comment);
     const face = renderAvatar(name, comment.user_id, author.avatar_url || null);
     face.classList.add('avatar--tiny');
-    // The picture leads to their profile too; the name link is the one
-    // screen readers and the Tab key get.
+    // The picture leads to their profile too
     const avatar = document.createElement('a');
     avatar.className = 'avatar-link';
     avatar.href = profileUrl(comment.user_id);
@@ -295,15 +253,14 @@ function renderComment(post, comment, panel) {
     who.href = profileUrl(comment.user_id);
     who.textContent = name;
     text.appendChild(who);
-    // The person who posted the photo, marked, so their answers stand out.
+    // The person who posted the photo, marked, so their answers stand out
     if (comment.user_id === post.user_id) {
         const badge = document.createElement('span');
         badge.className = 'comment__author';
         badge.textContent = 'Author';
         text.append(' ', badge);
     }
-    // A space, then the words as plain text: whatever someone typed is
-    // never read as HTML.
+    // A space, then the words as plain text: whatever someone typed is never read as HTML
     text.append(' ', comment.body);
 
     const meta = document.createElement('p');
@@ -342,11 +299,7 @@ function renderComment(post, comment, panel) {
     return item;
 }
 
-/*
- * Top comments oldest first, each with its replies, oldest first. A reply
- * whose comment is not in the list is shown as a top comment rather than
- * lost.
- */
+// Top comments oldest first, each with its replies, oldest first
 function threads(rows) {
     const ids = new Set(rows.map((c) => c.id));
     const repliesTo = new Map();
@@ -382,7 +335,7 @@ function paintPanel(panel) {
     state.textContent = rows.length === 0 ? 'No comments yet. Say something nice.' : '';
     state.hidden = rows.length > 0;
 
-    // The comment being answered was deleted meanwhile: back to a comment.
+    // The comment being answered was deleted meanwhile: back to a comment
     if (panel.replyTo && !rows.includes(panel.replyTo)) stopReply(panel);
 }
 
@@ -393,11 +346,7 @@ function paintButton(button) {
     button.setAttribute('aria-label', n ? `${n} ${n === 1 ? 'comment' : 'comments'}. Write a comment` : 'Write a comment');
 }
 
-/*
- * Three parts, returned apart so the post can place each where it
- * belongs: the bubble for the row under the photo, the list at the end
- * of the post, and the box, which the post keeps pinned to the bottom.
- */
+// Three parts, returned apart so the post can place each where it belongs
 export function renderComments(post) {
     const panel = document.createElement('section');
     panel.className = 'comments';
@@ -428,10 +377,10 @@ export function renderComments(post) {
     count.setAttribute('aria-hidden', 'true');
     button.append(icon('comment', 21), count);
 
-    // The bubble takes you to the comments and into the box.
+    // The bubble takes you to the comments and into the box
     button.addEventListener('click', () => showComments(panel, { focus: true }));
 
-    // Fetched now, so they are there by the time anyone scrolls down.
+    // Fetched now, so they are there by the time anyone scrolls down
     if (available) {
         loadList(post.id).catch((err) => {
             state.hidden = false;
@@ -446,7 +395,7 @@ export function renderComments(post) {
     return { button, panel, box };
 }
 
-/* Scroll an open post to its comments, and with focus, into the box. */
+// Scroll an open post to its comments, and with focus, into the box
 export function showComments(panel, { focus = false } = {}) {
     if (!panel) return;
     panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -454,7 +403,7 @@ export function showComments(panel, { focus = false } = {}) {
     if (focus && input) input.focus({ preventScroll: true });
 }
 
-/* ---- replying ---- */
+// replying
 
 function startReply(panel, comment) {
     const box = panel.box;
@@ -468,7 +417,7 @@ function startReply(panel, comment) {
     input.placeholder = `Reply to ${nameOf(comment)}...`;
     input.setAttribute('aria-label', `Reply to ${nameOf(comment)}`);
 
-    // Answering a reply: say whose, since the thread is shared.
+    // Answering a reply: say whose, since the thread is shared
     if (comment.parent_id) {
         const tag = `@${handleOf(comment)} `;
         if (!input.value.startsWith(tag)) input.value = tag + input.value.replace(/^@\S+\s/, '');
@@ -488,11 +437,7 @@ function stopReply(panel) {
     input.setAttribute('aria-label', 'Add a comment');
 }
 
-/*
- * The box at the bottom. Signed out it is a button instead, carrying
- * data-needs-auth, which the page's one listener turns into the sign in
- * dialog.
- */
+// The box at the bottom
 function renderWriteBox(post, panel) {
     const dock = document.createElement('div');
     dock.className = 'comments__dock';
@@ -507,7 +452,7 @@ function renderWriteBox(post, panel) {
         return dock;
     }
 
-    // "Replying to Mina   Cancel", only while answering someone.
+    // "Replying to Mina Cancel", only while answering someone
     const replying = document.createElement('p');
     replying.className = 'comments__replying';
     replying.hidden = true;
@@ -531,7 +476,7 @@ function renderWriteBox(post, panel) {
     input.enterKeyHint = 'send';
     input.setAttribute('aria-label', 'Add a comment');
 
-    // Characters left, only once it is getting close.
+    // Characters left, only once it is getting close
     const left = document.createElement('span');
     left.className = 'comments__left';
     left.setAttribute('aria-live', 'polite');
@@ -556,7 +501,7 @@ function renderWriteBox(post, panel) {
         input.focus();
     });
     input.addEventListener('keydown', (event) => {
-        // Escape leaves reply mode first; only a second one closes the post.
+        // Escape leaves reply mode first; only a second one closes the post
         if (event.key === 'Escape' && panel.replyTo) {
             event.preventDefault();
             event.stopPropagation();
@@ -569,14 +514,14 @@ function renderWriteBox(post, panel) {
         const text = input.value.trim();
         if (!text) return;
         const target = panel.replyTo;
-        // Every reply hangs off the top comment of its thread.
+        // Every reply hangs off the top comment of its thread
         const parentId = target ? (target.parent_id || target.id) : null;
         input.value = '';
         left.textContent = '';
         send.disabled = true;
         stopReply(panel);
         const ok = await postComment(post, text, parentId);
-        // Failed and nothing new typed since: give the words back.
+        // Failed and nothing new typed since: give the words back
         if (!ok && input.value === '') {
             input.value = text;
             send.disabled = false;
@@ -589,8 +534,7 @@ function renderWriteBox(post, panel) {
     return dock;
 }
 
-// One listener repaints every count, preview, button and list for the
-// post that changed, or all of them when comments switch off.
+// One listener repaints every count, preview, button and list for the post that changed
 document.addEventListener(COMMENTS_EVENT, (event) => {
     const { postId } = event.detail || {};
     const only = (attr) => (postId ? `[${attr}="${CSS.escape(postId)}"]` : `[${attr}]`);

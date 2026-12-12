@@ -1,12 +1,4 @@
-/*
- * icons.js
- *
- * Inline SVG. Kept as real markup rather than an icon font or emoji so the
- * shapes scale cleanly and take their colour from the surrounding text.
- *
- * The Spotify and YouTube marks are each company's own logo, used only as
- * the link to that service, which is what they are for.
- */
+// Inline SVG icons
 
 const PATHS = {
     spotify:

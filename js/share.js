@@ -1,17 +1,9 @@
-/*
- * share.js
- *
- * Copying a post's link. Every post has a link of its own, the feed with
- * ?post=<id>, which opens the feed with that post already open. "Copy
- * link" in a post's menu puts that link on the clipboard and says so, the
- * same on a phone and a computer.
- */
+// Copying a post's link
 
 import { toast } from './toast.js';
 
 export function postLink(postId) {
-    // Relative to the page we are on, so it works from the feed and the
-    // profile alike, and on the live site's /VibeCheck/ path as well.
+    // Relative to the page we are on, so it works from the feed and the profile alike
     const url = new URL('./', window.location.href);
     url.searchParams.set('post', postId);
     return url.toString();

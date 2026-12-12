@@ -1,14 +1,4 @@
-/*
- * post-menu.js
- *
- * The three dots in the corner of an open post, and the small menu they
- * open: Copy link for every post, Delete on your own.
- *
- * One menu is open at a time. It closes when an item is chosen, on a tap
- * anywhere else, and on Escape, which hands focus back to the dots. Those
- * last two are single listeners on the document, shared by every menu,
- * rather than one pair per post.
- */
+// The three dots in the corner of an open post, and the small menu they open
 
 import { icon } from './icons.js';
 
@@ -23,10 +13,7 @@ function close({ focus = false } = {}) {
     openMenu = null;
 }
 
-/*
- * items: [{ label, icon, run, danger }]. Returns the element to place in
- * the post, holding the dots and the (hidden) menu.
- */
+// items: [{ label, icon, run, danger }]
 export function renderPostMenu(items) {
     const wrap = document.createElement('div');
     wrap.className = 'post-menu';
@@ -76,12 +63,12 @@ export function renderPostMenu(items) {
     return wrap;
 }
 
-// A tap outside the open menu closes it.
+// A tap outside the open menu closes it
 document.addEventListener('pointerdown', (event) => {
     if (openMenu && !openMenu.wrap.contains(event.target)) close();
 });
 
-// Escape closes it, and only it: the post sheet behind should stay open.
+// Escape closes it, and only it: the post sheet behind should stay open
 document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !openMenu) return;
     event.preventDefault();

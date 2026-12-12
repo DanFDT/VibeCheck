@@ -1,21 +1,5 @@
-/*
- * model.js
- *
- * Loads the SigLIP zero-shot image classification pipeline via Transformers.js
- * directly from a CDN, no build step. The first call downloads the model
- * (around 100 MB quantized) with a progress callback; later calls on the same
- * device read from the browser's IndexedDB cache and finish quickly.
- *
- * Usage:
- *   import { loadModel } from './model.js';
- *   const classifier = await loadModel((event) => { ... });
- *   const result = await classifier(imageUrl, moodPromptArray);
- */
 
-// SigLIP-base is the strong zero-shot image classifier (~100 MB quantized).
-// First visit downloads once to IndexedDB; later visits load from cache.
-// Preload on page open so the download happens while the user is reading
-// the hero rather than after they click Analyze.
+// Loads the SigLIP image model (~100 MB, cached) that reads a photo's mood
 const MODEL_ID = 'Xenova/siglip-base-patch16-224';
 const TRANSFORMERS_CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0';
 
@@ -52,7 +36,7 @@ export async function loadModel() {
                 {
                     progress_callback: (event) => {
                         progressHandlers.forEach((h) => {
-                            try { h(event); } catch (_) { /* ignore handler errors */ }
+                            try { h(event); } catch (_) { /* ignore handler errors */  }
                         });
                     },
                 }

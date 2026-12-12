@@ -1,24 +1,4 @@
-/*
- * notifications.js
- *
- * Entry point for notifications.html: what happened to you, newest first.
- * Someone liked your post, commented on it, replied to your comment, or
- * followed you.
- *
- * They come from three tables (see listActivity in api.js) and
- * are merged here into one list of events, sorted by time, then shaped
- * for reading:
- *
- *   - split into Today, Yesterday, This week and Earlier;
- *   - likes on the same post within one of those groups become one line,
- *     "Mina, Jun and 3 others liked your post", using a Map keyed by post;
- *   - anything newer than your last visit is marked with a dot.
- *
- * Every name and picture leads to that person's profile. Tapping a like
- * or comment line opens the post in the same sheet as the feed (with its
- * comments showing, for a comment); a follow line has a Follow back
- * button.
- */
+// Entry point for notifications.html: what happened to you, newest first
 
 import { isConfigured, getUser, listActivity, getPost, deletePost } from './api.js';
 import { initPage, onUserChange } from './page.js';
@@ -62,13 +42,9 @@ function setState(text) {
     state.hidden = !text;
 }
 
-/* ---- shaping ---- */
+// shaping
 
-/*
- * The rows as one list of plain events. A reply to your comment on your
- * own post comes back twice (it is a comment on your post too), so it is
- * told once, as the reply.
- */
+// The rows as one list of plain events
 function toEvents({ likes, comments, follows, replies = [] }) {
     const events = [];
     for (const row of likes) {
@@ -88,7 +64,7 @@ function toEvents({ likes, comments, follows, replies = [] }) {
     return events.sort((a, b) => b.at - a.at);
 }
 
-/* Which heading an event goes under. */
+// Which heading an event goes under
 function sectionOf(time, now) {
     const today = new Date(now);
     today.setHours(0, 0, 0, 0);
@@ -99,11 +75,6 @@ function sectionOf(time, now) {
     return 'Earlier';
 }
 
-/*
- * Group into sections, and fold likes on the same post in the same
- * section into one entry holding everyone who liked it, newest first.
- * Returns [[heading, [entry]]], in order.
- */
 function groupEvents(events) {
     const now = Date.now();
     const sections = new Map();   // heading -> { entries: [], likesByPost: Map }
@@ -115,8 +86,7 @@ function groupEvents(events) {
         if (event.type === 'like') {
             const same = section.likesByPost.get(event.postId);
             if (same) {
-                // Someone already in this line (liked, unliked, liked again)
-                // is not counted twice.
+                // Someone already in this line (liked, unliked, liked again) is not counted twice
                 if (!same.people.some((p) => p.userId === event.userId)) same.people.push(event);
                 continue;
             }
@@ -130,7 +100,7 @@ function groupEvents(events) {
     return [...sections].map(([heading, section]) => [heading, section.entries]);
 }
 
-/* ---- drawing ---- */
+// drawing
 
 function nameOf(event) {
     return (event.who && event.who.display_name) || 'Someone';
@@ -144,7 +114,7 @@ function personLink(event) {
     return link;
 }
 
-/* "Mina", "Mina and Jun", "Mina, Jun and 3 others", as links. */
+// "Mina", "Mina and Jun", "Mina, Jun and 3 others", as links
 function peopleLine(people) {
     const parts = [personLink(people[0])];
     if (people.length === 2) {
@@ -171,7 +141,7 @@ function renderEntry(entry, seen) {
         item.dataset.kind = entry.type;
     }
 
-    // The newest person's picture, leading to their profile.
+    // The newest person's picture, leading to their profile
     const lead = entry.people[0];
     const face = document.createElement('a');
     face.className = 'avatar-link note__face';
@@ -208,7 +178,7 @@ function renderEntry(entry, seen) {
             item.appendChild(button);
         }
     } else {
-        // The post's photo, as the button that opens it.
+        // The post's photo, as the button that opens it
         const thumb = document.createElement('button');
         thumb.type = 'button';
         thumb.className = 'note__thumb';
@@ -244,7 +214,7 @@ function render(groups, seen) {
     list.replaceChildren(...out);
 }
 
-/* ---- opening a post ---- */
+// opening a post
 
 async function openPost(postId, { showComments = false } = {}) {
     try {
@@ -261,9 +231,7 @@ async function openPost(postId, { showComments = false } = {}) {
     sheet.open(post, { showComments });
 }
 
-// One listener for every line (event delegation). A tap on a name, a
-// picture or the Follow button does its own thing; anywhere else on a
-// like or comment line opens the post.
+// One listener for every line (event delegation)
 list.addEventListener('click', (event) => {
     if (event.target.closest('a, .follow-button')) return;
     const item = event.target.closest('.note[data-post-id]');
@@ -271,7 +239,7 @@ list.addEventListener('click', (event) => {
     openPost(item.dataset.postId, { showComments: item.dataset.kind !== 'like' });
 });
 
-/* ---- loading ---- */
+// loading
 
 async function load() {
     const me = getUser();
@@ -289,7 +257,7 @@ async function load() {
 
     let activity;
     try {
-        // Who you follow decides each Follow back button, so fetch both.
+        // Who you follow decides each Follow back button, so fetch both
         [activity] = await Promise.all([listActivity(me.id), loadFollowing()]);
     } catch (err) {
         console.error('[vibecheck] could not load notifications:', err);
@@ -306,8 +274,7 @@ async function load() {
     }
     setState('');
 
-    // Mark what is new against the last visit, then count this visit as
-    // having seen everything up to the newest event.
+    // Mark what is new against the last visit
     const seen = seenTime(me.id);
     render(groupEvents(events), seen);
     markSeen(me.id, events[0].at);
@@ -321,7 +288,7 @@ if (!isConfigured()) {
     load();
 }
 
-// Coming back to the tab: there may be something new.
+// Coming back to the tab: there may be something new
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && getUser() && !document.querySelector('dialog[open]')) load();
 });

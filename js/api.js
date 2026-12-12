@@ -1,25 +1,9 @@
-/*
- * api.js
- *
- * Everything that talks to Supabase. Written against the REST and auth
- * endpoints with plain fetch rather than the Supabase JS client, so there
- * is no library to load and no build step.
- *
- * Three groups of calls:
- *   auth     -> /auth/v1/...      sign up, sign in, sign out, refresh
- *   data     -> /rest/v1/...      posts and profiles
- *   storage  -> /storage/v1/...   photo upload
- *
- * The session (access token, refresh token, user) is kept in localStorage
- * under one key so a reload keeps you signed in.
- */
+// Everything that talks to Supabase
 
 import { SUPABASE_URL, SUPABASE_ANON_KEY, isConfigured } from './config.js';
 
 const SESSION_KEY = 'vibecheck.session';
 
-// Custom event so any page can react to signing in or out without the
-// modules having to know about each other.
 export const AUTH_EVENT = 'vibecheck:auth';
 
 export class ApiError extends Error {
@@ -33,10 +17,7 @@ export class ApiError extends Error {
 
 export { isConfigured };
 
-
-/* ------------------------------------------------------------------ */
-/* session                                                             */
-/* ------------------------------------------------------------------ */
+// session
 
 let session = null;
 let loaded = false;
@@ -48,8 +29,7 @@ function loadSession() {
         const raw = localStorage.getItem(SESSION_KEY);
         session = raw ? JSON.parse(raw) : null;
     } catch (err) {
-        // Private mode, blocked storage, or corrupted JSON. Treat it as
-        // signed out rather than breaking the page.
+        // Private mode, blocked storage, or corrupted JSON
         console.warn('[vibecheck] could not read the saved session:', err);
         session = null;
     }
@@ -86,8 +66,7 @@ function expiresAt(s) {
 }
 
 function shapeSession(payload) {
-    // The token endpoint returns expires_in (seconds). Turn it into a wall
-    // clock time so a reload can tell whether the token is still good.
+    // The token endpoint returns expires_in (seconds)
     const expires = Date.now() + (payload.expires_in || 3600) * 1000;
     return {
         access_token: payload.access_token,
@@ -97,10 +76,7 @@ function shapeSession(payload) {
     };
 }
 
-
-/* ------------------------------------------------------------------ */
-/* low level request                                                   */
-/* ------------------------------------------------------------------ */
+// low level request
 
 function baseHeaders() {
     return { apikey: SUPABASE_ANON_KEY };
@@ -119,11 +95,7 @@ async function readError(response) {
     return new ApiError(message, response.status, body);
 }
 
-/*
- * Any call that needs a signed-in user goes through here. If the access
- * token has expired it is refreshed once, transparently, before the real
- * request runs.
- */
+// Any call that needs a signed-in user goes through here
 async function authedFetch(path, options = {}, retry = true) {
     const current = loadSession();
     if (!current) throw new ApiError('You need to be signed in.', 401, null);
@@ -142,8 +114,7 @@ async function authedFetch(path, options = {}, retry = true) {
         },
     });
 
-    // A token can still be rejected, for example if it was revoked. Try one
-    // refresh, then give up and sign out so the UI stops pretending.
+    // A token can still be rejected, for example if it was revoked
     if (response.status === 401 && retry) {
         try {
             await refreshSession();
@@ -156,10 +127,7 @@ async function authedFetch(path, options = {}, retry = true) {
     return response;
 }
 
-
-/* ------------------------------------------------------------------ */
-/* auth                                                                */
-/* ------------------------------------------------------------------ */
+// auth
 
 export async function signUp(email, password, displayName, username = '') {
     const response = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
@@ -168,7 +136,7 @@ export async function signUp(email, password, displayName, username = '') {
         body: JSON.stringify({
             email,
             password,
-            // Picked up by the handle_new_user trigger to fill in profiles.
+            // Picked up by the handle_new_user trigger to fill in profiles
             data: { display_name: displayName, username },
         }),
     });
@@ -176,8 +144,7 @@ export async function signUp(email, password, displayName, username = '') {
 
     const payload = await response.json();
 
-    // With email confirmation switched on, signup returns a user but no
-    // token. Report that instead of looking like it silently failed.
+    // With email confirmation switched on, signup returns a user but no token
     if (!payload.access_token) {
         return { needsConfirmation: true, user: payload.user || payload };
     }
@@ -229,27 +196,16 @@ export async function signOut() {
                 },
             });
         } catch (err) {
-            // The local session still has to go even if the network call
-            // fails, otherwise the UI shows you as signed in with a token
-            // the server has already dropped.
+            // The local session still has to go even if the network call fails
             console.warn('[vibecheck] logout call failed:', err);
         }
     }
     saveSession(null);
 }
 
+// posts
 
-/* ------------------------------------------------------------------ */
-/* posts                                                               */
-/* ------------------------------------------------------------------ */
-
-/*
- * Profile pictures (avatar_url) and usernames (username, bio) are columns
- * added after the rest of the schema. Until their SQL has been run, asking
- * for them fails the whole request, so the first such failure switches
- * them off for the session and the request is sent again without them.
- * Everything still works, with initials and no @usernames.
- */
+// Profile pictures (avatar_url) and usernames (username
 let avatarColumn = true;
 
 function isMissingAvatarColumn(err) {
@@ -257,8 +213,7 @@ function isMissingAvatarColumn(err) {
 }
 
 async function withAvatarFallback(run) {
-    // Remember what this request asked for: several can be in flight at
-    // once, and the first to fail switches the flag for all the others.
+    // Remember what this request asked for: several can be in flight at once
     const asked = avatarColumn;
     try {
         return await run(asked);
@@ -272,18 +227,13 @@ async function withAvatarFallback(run) {
     }
 }
 
-// Pull the author's name (and picture) along with each post in one
-// request, rather than one extra request per post.
+// Pull the author's name (and picture) along with each post in one request
 function postFields(withAvatar) {
-    // "!user_id" names the link to follow. Posts reach profiles two ways:
-    // their author (posts.user_id), and through likes, which points at both
-    // tables. Without the hint PostgREST cannot tell which one is meant and
-    // refuses the whole request.
+    // "!user_id" names the link to follow
     const author = withAvatar
         ? 'profiles!user_id(display_name,avatar_url,username)'
         : 'profiles!user_id(display_name)';
-    // Every column of the post (*), so a newer one such as mood_label
-    // comes along once its SQL has run, and nothing breaks before.
+    // Every column of the post (*)
     return `*,${author}`;
 }
 
@@ -292,15 +242,7 @@ function postsUrl(params, withAvatar) {
     return `/rest/v1/posts?${query.toString()}`;
 }
 
-/*
- * Reading the feed does not need a session: the select policy allows
- * everyone, so a signed out visitor still sees posts.
- *
- * `before` and `after` bound created_at: before is exclusive (keyset paging
- * and the end of a calendar month), after is inclusive (the start of the
- * feed's 24 hours, or of a month). A URL cannot repeat created_at=, so
- * when both are set they go into one and=(...) filter.
- */
+// Reading the feed does not need a session: the select policy allows everyone
 export async function listPosts({ limit = 10, before = null, after = null, userId = null, userIds = null } = {}) {
     const params = { order: 'created_at.desc', limit: String(limit) };
     if (before && after) {
@@ -311,7 +253,7 @@ export async function listPosts({ limit = 10, before = null, after = null, userI
         params.created_at = `gte.${after}`;
     }
     if (userId) params.user_id = `eq.${userId}`;
-    // The Following tab: posts by any of these people.
+    // The Following tab: posts by any of these people
     else if (userIds) params.user_id = `in.(${userIds.join(',')})`;
 
     return withAvatarFallback(async (withAvatar) => {
@@ -349,9 +291,7 @@ export async function createPost({ photos, caption, mood, moodLabel = null, mood
         mood_score: typeof moodScore === 'number' ? moodScore : null,
         song,
     };
-    // A mood typed in by hand. Only sent when there is one, and if the
-    // column is not there yet (its SQL not run), post without it rather
-    // than not at all.
+    // A mood typed in by hand
     if (moodLabel) row.mood_label = moodLabel;
 
     const insert = (body) => authedFetch('/rest/v1/posts', {
@@ -385,11 +325,7 @@ export async function deletePost(id) {
     return true;
 }
 
-/*
- * How many posts a user has, without downloading them. A HEAD request with
- * "count=exact" makes PostgREST answer with only a header,
- * Content-Range: 0-9/42, and the total is the number after the slash.
- */
+// How many posts a user has, without downloading them
 export async function countPosts(userId) {
     const query = new URLSearchParams({ select: 'id', user_id: `eq.${userId}` });
     const response = await fetch(`${SUPABASE_URL}/rest/v1/posts?${query}`, {
@@ -402,13 +338,10 @@ export async function countPosts(userId) {
     return Number.isFinite(total) ? total : null;
 }
 
-/*
- * How many posts are newer than a moment. HEAD with count=exact asks for
- * the count only, no rows, so checking every minute costs next to nothing.
- */
+// How many posts are newer than a moment
 export async function countPostsSince(iso, userIds = null) {
     const query = new URLSearchParams({ select: 'id', created_at: `gt.${iso}` });
-    // On the Following tab, only posts by those people count as new.
+    // On the Following tab, only posts by those people count as new
     if (userIds) query.set('user_id', `in.(${userIds.join(',')})`);
     const response = await fetch(`${SUPABASE_URL}/rest/v1/posts?${query}`, {
         method: 'HEAD',
@@ -420,18 +353,9 @@ export async function countPostsSince(iso, userIds = null) {
     return Number.isFinite(total) ? total : 0;
 }
 
+// likes
 
-/* ------------------------------------------------------------------ */
-/* likes                                                               */
-/* ------------------------------------------------------------------ */
-
-/*
- * Every like on these posts, as { post_id, user_id } rows. One request
- * for a whole screen of posts; likes.js counts them.
- *
- * Throws an ApiError with status 404 while the likes table does not exist
- * yet (its SQL not run), which likes.js takes as "likes are off".
- */
+// Every like on these posts, as { post_id, user_id } rows
 export async function listLikes(postIds) {
     if (postIds.length === 0) return [];
     const query = new URLSearchParams({
@@ -450,7 +374,7 @@ export async function addLike(postId) {
         headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
         body: JSON.stringify({ post_id: postId }),
     });
-    // 409 means this like is already there, which is the state we wanted.
+    // 409 means this like is already there, which is the state we wanted
     if (!response.ok && response.status !== 409) throw await readError(response);
     return true;
 }
@@ -484,17 +408,12 @@ export async function getProfile(userId) {
     });
 }
 
-/*
- * Set your own profile picture: upload it into your own storage folder
- * (the bucket policy only allows that folder), then point profiles at it.
- * Row Level Security only lets you update your own profile row.
- */
+// Set your own profile picture: upload it into your own storage folder
 export async function setAvatar(file) {
     const user = getUser();
     if (!user) throw new ApiError('You need to be signed in.', 401, null);
 
-    // Known to be missing already: stop before uploading a file that
-    // nothing could point at.
+    // Known to be missing already: stop before uploading a file that nothing could point at
     if (!avatarColumn) {
         throw new ApiError('Profile pictures are not switched on yet: the avatar SQL has not been run.', 400, null);
     }
@@ -519,7 +438,7 @@ export async function setAvatar(file) {
     return url;
 }
 
-/* The profile with this @username, or null. */
+// The profile with this @username, or null
 export async function getProfileByUsername(username) {
     const query = new URLSearchParams({ select: PROFILE_FIELDS, username: `eq.${String(username).toLowerCase()}` });
     const response = await fetch(`${SUPABASE_URL}/rest/v1/profiles?${query}`, { headers: baseHeaders() });
@@ -528,20 +447,14 @@ export async function getProfileByUsername(username) {
     return rows[0] || null;
 }
 
-/* A username is 3 to 20 lowercase letters, digits or underscores. */
+// A username is 3 to 20 lowercase letters, digits or underscores
 export const USERNAME_PATTERN = /^[a-z0-9_]{3,20}$/;
 
 export async function isUsernameFree(username) {
     return (await getProfileByUsername(username)) === null;
 }
 
-/*
- * People whose @username or display name contains the text. PostgREST's
- * or=(...) puts both conditions in one request; ilike ignores case, and
- * * is its wildcard. Anything that is not a letter, digit, space or
- * underscore is dropped first, because commas, brackets and dots mean
- * something inside the or=(...) filter.
- */
+// People whose @username or display name contains the text
 export async function searchProfiles(text, { limit = 20, signal } = {}) {
     const clean = String(text || '').replace(/^@/, '').replace(/[^\p{L}\p{N}_ ]+/gu, '').trim();
     if (!clean) return [];
@@ -557,11 +470,7 @@ export async function searchProfiles(text, { limit = 20, signal } = {}) {
     return response.json();
 }
 
-/*
- * People to follow: the newest accounts, so someone who just joined shows
- * up for everyone else straight away. The caller drops yourself and anyone
- * you already follow, which is why it asks for a few more than it shows.
- */
+// People to follow: the newest accounts
 export async function listNewProfiles({ limit = 20 } = {}) {
     const query = new URLSearchParams({
         select: 'id,display_name,username,avatar_url',
@@ -573,11 +482,7 @@ export async function listNewProfiles({ limit = 20 } = {}) {
     return response.json();
 }
 
-/*
- * Change your own name, @username or bio. Only the fields given are sent.
- * A username someone else has is refused by the database's unique index
- * (Postgres error 23505), which comes back here as a plain message.
- */
+// Change your own name, @username or bio
 export async function updateProfile(fields) {
     const user = getUser();
     if (!user) throw new ApiError('You need to be signed in.', 401, null);
@@ -596,9 +501,7 @@ export async function updateProfile(fields) {
     const rows = await response.json();
     if (!rows[0]) throw new ApiError('Could not save your profile.', 403, null);
 
-    // The account menu reads your name from the session, not from
-    // profiles, so a new name goes there too. Not worth failing the save
-    // over: the profile row is what everyone else sees.
+    // The account menu reads your name from the session, not from profiles
     if (fields.display_name) {
         try {
             await setSessionName(fields.display_name);
@@ -621,27 +524,9 @@ async function setSessionName(name) {
     if (current) saveSession({ ...current, user });
 }
 
+// notifications
 
-/* ------------------------------------------------------------------ */
-/* notifications                                                       */
-/* ------------------------------------------------------------------ */
-
-/*
- * There is no notifications table. Everything worth telling you about is
- * already a row somewhere: a like or a comment on one of your posts, or a
- * follow of you. So the notifications are three ordinary reads, made at
- * the same time, which notifications.js merges into one list.
- *
- * "posts!inner(...)" with "posts.user_id=eq.<you>" keeps only likes and
- * comments whose post is yours; "!inner" is what turns the embedded post
- * into a filter instead of an optional extra. Your own likes and comments
- * on your own posts are left out (user_id=neq.<you>).
- *
- * Replies to your comments are a fourth read, the same trick one step
- * over: "parent:parent_id!inner(user_id)" embeds the comment
- * being answered, and "parent.user_id=eq.<you>" keeps the ones answering
- * you, on anyone's post.
- */
+// There is no notifications table
 const WHO = 'display_name,avatar_url,username';
 
 async function readRows(table, params) {
@@ -665,7 +550,7 @@ export async function listActivity(userId, { limit = 60 } = {}) {
     const [likes, comments, follows, replies] = await Promise.all([
         readRows('likes', activityParams(userId,
             `created_at,user_id,post_id,profiles!user_id(${WHO}),posts!inner(user_id,photos)`, limit)),
-        // Comments may not exist yet (their SQL not run): no comments then.
+        // Comments may not exist yet (their SQL not run): no comments then
         readRows('comments', activityParams(userId,
             `id,created_at,user_id,post_id,body,parent_id,profiles!user_id(${WHO}),posts!inner(user_id,photos)`, limit))
             .catch((err) => {
@@ -695,10 +580,7 @@ function replyParams(userId, select, limit) {
     };
 }
 
-/*
- * Just the time of the newest thing that happened to you, for the dot on
- * the bell: the same four reads, one row each, created_at only.
- */
+// Just the time of the newest thing that happened to you, for the dot on the bell
 export async function latestActivityTime(userId) {
     const one = (table, params) => readRows(table, params).catch(() => []);
     const results = await Promise.all([
@@ -711,17 +593,13 @@ export async function latestActivityTime(userId) {
     return times.sort().pop() || null;
 }
 
+// comments
 
-/* ------------------------------------------------------------------ */
-/* comments                                                            */
-/* ------------------------------------------------------------------ */
-
-// Each comment comes with its author's name and picture, in one request.
-// parent_id is set on a reply: the id of the comment it answers.
+// Each comment comes with its author's name and picture, in one request
 const COMMENT_FIELDS = 'id,post_id,user_id,parent_id,body,created_at,profiles!user_id(display_name,avatar_url,username)';
 export const COMMENT_MAX = 300;
 
-/* Every comment on one post, oldest first, the way a conversation reads. */
+// Every comment on one post, oldest first, the way a conversation reads
 export async function listComments(postId) {
     const query = new URLSearchParams({
         select: COMMENT_FIELDS,
@@ -734,12 +612,7 @@ export async function listComments(postId) {
     return response.json();
 }
 
-/*
- * The comments on a screen of posts, newest first, in one request:
- * comments.js counts them per post and keeps the newest two of each as
- * the preview under a feed card. 404 while the comments table does not
- * exist yet.
- */
+// The comments on a screen of posts, newest first, in one request
 export async function listCommentPreviews(postIds) {
     if (postIds.length === 0) return [];
     const query = new URLSearchParams({
@@ -753,10 +626,7 @@ export async function listCommentPreviews(postIds) {
     return response.json();
 }
 
-/*
- * Add a comment, or with parentId a reply to one; returns it with its
- * author, ready to show.
- */
+// Add a comment, or with parentId a reply to one; returns it with its author, ready to show
 export async function addComment(postId, body, parentId = null) {
     const query = new URLSearchParams({ select: COMMENT_FIELDS });
     const row = { post_id: postId, body };
@@ -771,10 +641,7 @@ export async function addComment(postId, body, parentId = null) {
     return rows[0];
 }
 
-/*
- * Row Level Security decides who may delete; a delete it refuses simply
- * matches no rows, so ask for the deleted row back and check one came.
- */
+// Row Level Security decides who may delete; a delete it refuses simply matches no rows
 export async function deleteComment(id) {
     const response = await authedFetch(`/rest/v1/comments?id=eq.${encodeURIComponent(id)}`, {
         method: 'DELETE',
@@ -786,12 +653,9 @@ export async function deleteComment(id) {
     return true;
 }
 
+// follows
 
-/* ------------------------------------------------------------------ */
-/* follows                                                             */
-/* ------------------------------------------------------------------ */
-
-/* The ids of everyone this person follows. */
+// The ids of everyone this person follows
 export async function listFollowing(userId) {
     const query = new URLSearchParams({ select: 'followee_id', follower_id: `eq.${userId}`, limit: '5000' });
     const response = await fetch(`${SUPABASE_URL}/rest/v1/follows?${query}`, { headers: baseHeaders() });
@@ -811,7 +675,7 @@ async function countRows(table, params) {
     return Number.isFinite(total) ? total : 0;
 }
 
-/* Followers and following for one person, as two HEAD counts at once. */
+// Followers and following for one person, as two HEAD counts at once
 export async function countFollows(userId) {
     const [followers, following] = await Promise.all([
         countRows('follows', { followee_id: `eq.${userId}` }),
@@ -826,7 +690,7 @@ export async function follow(userId) {
         headers: { 'Content-Type': 'application/json', Prefer: 'return=minimal' },
         body: JSON.stringify({ followee_id: userId }),
     });
-    // 409: already following, which is what we wanted.
+    // 409: already following, which is what we wanted
     if (!response.ok && response.status !== 409) throw await readError(response);
     return true;
 }
@@ -843,13 +707,10 @@ export async function unfollow(userId) {
     return true;
 }
 
-/* Fired after setAvatar, so every avatar of yours on the page can update. */
+// Fired after setAvatar, so every avatar of yours on the page can update
 export const AVATAR_EVENT = 'vibecheck:avatar';
 
-
-/* ------------------------------------------------------------------ */
-/* storage                                                             */
-/* ------------------------------------------------------------------ */
+// storage
 
 function fileExtension(file) {
     const fromName = (file.name || '').split('.').pop();
@@ -860,16 +721,7 @@ function fileExtension(file) {
     return fromType && /^[a-z0-9]+$/i.test(fromType) ? fromType.toLowerCase() : 'jpg';
 }
 
-/*
- * Uploads into <user id>/<timestamp>-<random>.<ext>. The leading folder is
- * what the storage policy checks, so the path is not cosmetic.
- */
-/*
- * Uploads several photos and returns their public URLs in the same order
- * the user picked them. They go up one at a time rather than all at once:
- * a phone on a weak connection handles a queue better than five parallel
- * uploads, and a failure part way through is easier to report.
- */
+// Uploads into <user id>/<timestamp>-<random>.<ext>
 export async function uploadPhotos(files, onProgress) {
     const urls = [];
     for (let i = 0; i < files.length; i += 1) {

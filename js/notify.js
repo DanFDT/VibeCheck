@@ -1,16 +1,4 @@
-/*
- * notify.js
- *
- * The dot on the bell in the tab bar: is there anything new since you
- * last opened Notifications?
- *
- * "Last opened" is a time kept in localStorage, per account, so it
- * survives a reload and two people sharing a browser do not clear each
- * other's dot. The check is one small request per table (the newest row's
- * time only), made when a page opens and again when you come back to the
- * tab after a while, never on a timer while the page sits in the
- * background.
- */
+// The dot on the bell in the tab bar
 
 import { getUser, latestActivityTime, AUTH_EVENT } from './api.js';
 
@@ -26,12 +14,12 @@ function readSeen() {
     }
 }
 
-/* When this person last looked, in ms, or 0 if never. */
+// When this person last looked, in ms, or 0 if never
 export function seenTime(userId) {
     return Number(readSeen()[userId]) || 0;
 }
 
-/* Remember that everything up to `time` has been seen, and clear the dot. */
+// Remember that everything up to `time` has been seen, and clear the dot
 export function markSeen(userId, time) {
     const ms = typeof time === 'number' ? time : Date.parse(time);
     if (!userId || !ms || ms <= seenTime(userId)) return;
@@ -40,7 +28,7 @@ export function markSeen(userId, time) {
     try {
         localStorage.setItem(SEEN_KEY, JSON.stringify(all));
     } catch (err) {
-        // Storage blocked: the dot just comes back next visit.
+        // Storage blocked: the dot just comes back next visit
     }
     window.dispatchEvent(new CustomEvent(SEEN_EVENT));
 }

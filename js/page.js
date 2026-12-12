@@ -1,10 +1,4 @@
-/*
- * page.js
- *
- * What the feed and the profile page share: the top bar, the sign in
- * dialog, the tab bar along the bottom, and the click handling for a grid
- * of post cards.
- */
+// What the feed and the profile page share: the top bar, the sign in dialog
 
 import { isSignedIn, getUser, AUTH_EVENT } from './api.js';
 import { initSessionUi } from './session-ui.js';
@@ -29,7 +23,7 @@ export function openAuth(tab = 'signin') {
     if (firstField) firstField.focus();
 }
 
-/* Point every "my profile" link at the signed in user's own id. */
+// Point every "my profile" link at the signed in user's own id
 function updateProfileLinks() {
     const user = getUser();
     for (const link of document.querySelectorAll('[data-my-profile]')) {
@@ -48,9 +42,7 @@ export function initPage() {
         trigger.addEventListener('click', () => openAuth('signin'));
     }
 
-    // Tab bar links that need an account open sign in instead when signed
-    // out, rather than leading to a page that would only say "sign in".
-    // One delegated listener for the whole document covers every such link.
+    // Tab bar links that need an account open sign in instead when signed out
     document.addEventListener('click', (event) => {
         const link = event.target.closest('[data-needs-auth]');
         if (!link || isSignedIn()) return;
@@ -61,19 +53,14 @@ export function initPage() {
     updateProfileLinks();
     window.addEventListener(AUTH_EVENT, updateProfileLinks);
 
-    // The dot on the bell in the tab bar.
+    // The dot on the bell in the tab bar
     initNotifyBadge();
 
-    // A message the previous page left, like "Posted" after compose.
+    // A message the previous page left, like "Posted" after compose
     showFlash();
 }
 
-/*
- * AUTH_EVENT fires on every session save, and that includes the silent
- * token refresh about once an hour. Rebuilding a page on that would wipe
- * the feed and stop the music for nothing, so this only calls back when
- * the signed in person actually changes: sign in, sign out, or switch.
- */
+// AUTH_EVENT fires on every session save
 export function onUserChange(callback) {
     let lastId = getUser() ? getUser().id : null;
     window.addEventListener(AUTH_EVENT, () => {
@@ -84,11 +71,7 @@ export function onUserChange(callback) {
     });
 }
 
-/*
- * One click listener on the grid for every card in it, present and future
- * (event delegation). closest() works out which card and which part of it
- * was tapped.
- */
+// One click listener on the grid for every card in it, present and future
 export function wireGrid(grid, { feed, sheet }) {
     if (!grid) return;
     grid.addEventListener('click', (event) => {
@@ -106,23 +89,16 @@ export function wireGrid(grid, { feed, sheet }) {
     });
 }
 
-// Every mute switch on the page shows the same state, so one change
-// repaints them all.
+// Every mute switch on the page shows the same state, so one change repaints them all
 document.addEventListener(MUTE_EVENT, () => {
     for (const button of document.querySelectorAll('[data-tile-sound]')) paintSoundButton(button);
 });
 
-/*
- * Load the next page when the "Load more" button comes within a screen of
- * view, so the feed scrolls on without a tap. The button stays as the
- * fallback, and for keyboard users.
- */
+// Load the next page when the "Load more" button comes within a screen of view
 export function autoLoadMore(button, feed) {
     if (!button || !('IntersectionObserver' in window)) return;
 
-    // The observer only fires when the button crosses the edge. If a page
-    // of posts is too short to push it back out of view, nothing would
-    // fire again, so keep loading for as long as it stays in range.
+    // The observer only fires when the button crosses the edge
     let inRange = false;
     let pumping = false;
 
@@ -132,7 +108,7 @@ export function autoLoadMore(button, feed) {
         try {
             while (inRange && !button.hidden && !feed.done) {
                 await feed.loadMore();
-                // Let layout catch up so the observer sees the new height.
+                // Let layout catch up so the observer sees the new height
                 await new Promise((resolve) => requestAnimationFrame(resolve));
             }
         } finally {

@@ -1,18 +1,4 @@
-/*
- * today.js
- *
- * The card at the top of the feed: today's vibe.
- *
- * Every post made today is counted by mood with a Map, and the card says
- * which mood leads ("Today's vibe is calm"), how the rest split, and
- * how many posts there are. Its background is made of those same moods: a
- * glow of colour for each, as big as its share of the day, blended over a
- * fade between the two biggest. A day that is mostly calm with a little
- * joy looks green melting into amber, and it shifts as people post.
- *
- * "Today" is the calendar day in Korea (UTC+9), wherever the browser is.
- * Your streak, days in a row with at least one post, sits in the corner.
- */
+// The card at the top of the feed: today's vibe
 
 import { listPosts, getUser } from './api.js';
 import { formatMood } from './feed.js';
@@ -20,24 +6,20 @@ import { formatMood } from './feed.js';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
-/* ---- days ---- */
+// days
 
-/* "2026-11-29" for the Korean calendar day the moment falls on. */
+// "2026-11-29" for the Korean calendar day the moment falls on
 export function dayKey(time = Date.now()) {
     const ms = typeof time === 'number' ? time : new Date(time).getTime();
     return new Date(ms + KST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
-/* Midnight at the start of today, Korean time, as an ISO string. */
+// Midnight at the start of today, Korean time, as an ISO string
 function startOfToday() {
     return new Date(`${dayKey()}T00:00:00+09:00`).toISOString();
 }
 
-/*
- * Days in a row with a post, counting back from today. If today has no
- * post yet the streak is still alive, so counting starts from yesterday
- * instead: a streak only breaks once a whole day goes by empty.
- */
+// Days in a row with a post, counting back from today
 export function countStreak(posts, now = Date.now()) {
     const days = new Set(posts.map((post) => dayKey(post.created_at)));
     const postedToday = days.has(dayKey(now));
@@ -57,9 +39,9 @@ async function loadStreak(userId) {
     return countStreak(posts).streak;
 }
 
-/* ---- today's vibe ---- */
+// today's vibe
 
-/* Today's posts counted by mood, biggest first: [{ mood, count, share }]. */
+// Today's posts counted by mood, biggest first: [{ mood, count, share }]
 export function moodMix(posts) {
     const counts = new Map();
     for (const post of posts) counts.set(post.mood, (counts.get(post.mood) || 0) + 1);
@@ -78,12 +60,7 @@ function headline(mix) {
     return "Today's vibe is a bit of everything";
 }
 
-/*
- * The background, built from the mix. Each mood is a soft radial glow at
- * its own spot, sized by its share; under them all is a fade from the top
- * mood to the second, so there is never a flat patch of one colour. With
- * nothing posted yet it is the app's own blues.
- */
+// The background, built from the mix
 const SPOTS = ['15% 20%', '85% 25%', '75% 90%', '20% 85%', '50% 50%', '95% 60%', '5% 55%'];
 
 function moodGradient(mix) {
@@ -93,8 +70,7 @@ function moodGradient(mix) {
             + 'linear-gradient(135deg, #2B59D9, #22409E)';
     }
     const color = (mood) => `var(--mood-${mood})`;
-    // The glows are a touch lighter than the mood itself, so they read as
-    // light rather than paint where they overlap.
+    // The glows are a touch lighter than the mood itself
     const glow = (mood) => `color-mix(in srgb, var(--mood-${mood}) 80%, #FFFFFF)`;
     const glows = mix.map((entry, i) => {
         const size = Math.round(42 + entry.share * 48);   // 42% to 90% of the card
@@ -102,8 +78,7 @@ function moodGradient(mix) {
     });
     const first = color(mix[0].mood);
     const second = color((mix[1] || mix[0]).mood);
-    // CSS paints the first background on top. Smallest moods go first, so
-    // their glows sit over the big ones instead of vanishing under them.
+    // CSS paints the first background on top
     return [...glows.reverse(), `linear-gradient(135deg, ${first}, ${second})`].join(', ');
 }
 
@@ -120,11 +95,7 @@ function renderMoods(list, mix) {
     list.hidden = mix.length === 0;
 }
 
-/*
- * Fill the card. Safe to call again (after signing in or out, or when new
- * posts arrive): it repaints from scratch, and an answer that comes back
- * after a newer call has started is thrown away.
- */
+// Fill the card
 let paintToken = 0;
 
 export async function renderVibe(card) {
@@ -153,7 +124,7 @@ export async function renderVibe(card) {
     card.style.setProperty('--vibe-bg', moodGradient(mix));
     card.hidden = false;
 
-    // The streak is a bonus: the card is complete without it.
+    // The streak is a bonus: the card is complete without it
     const pill = card.querySelector('[data-vibe-streak]');
     pill.hidden = true;
     const user = getUser();

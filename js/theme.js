@@ -1,18 +1,4 @@
-/*
- * theme.js
- *
- * Light and dark mode.
- *
- * With nothing chosen, the page follows the device (prefers-color-scheme
- * in the CSS). The moon / sun in the top bar picks one on purpose: it sets
- * data-theme="dark" or "light" on <html>, which the CSS reads, and saves
- * the choice in localStorage. A one-line script in each page's <head>
- * applies the saved choice before the first paint, so there is no white
- * flash on a dark page.
- *
- * The button always offers the opposite of what is on screen, so one tap
- * always visibly changes something, whichever way the device is set.
- */
+// Light and dark mode
 
 const KEY = 'vibecheck-theme';
 const MOON = 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z';
@@ -31,7 +17,7 @@ function setTheme(theme) {
     try {
         localStorage.setItem(KEY, theme);
     } catch (err) {
-        // Storage blocked: it still switches, just not remembered.
+        // Storage blocked: it still switches, just not remembered
     }
 }
 
@@ -73,11 +59,10 @@ export function initThemeSwitch() {
         drawIcon(button);
     });
 
-    // The device switching (say, at sunset) changes the page when nothing
-    // was chosen; keep the icon in step.
+    // The device switching (say, at sunset) changes the page when nothing was chosen
     deviceDark.addEventListener('change', () => drawIcon(button));
 
-    // Just before the account button, after search.
+    // Just before the account button, after search
     const account = actions.querySelector('[data-account]');
     actions.insertBefore(button, account);
 }

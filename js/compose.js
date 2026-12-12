@@ -1,17 +1,4 @@
-/*
- * compose.js
- *
- * The New post page, kept to three steps on one screen:
- *
- *   1. a photo: the camera on a phone, the gallery or a file picker, drag
- *      and drop, or paste
- *   2. a song: the mood model reads the photo on its own and suggests
- *      songs, or you search the whole list by title or artist
- *   3. an optional caption, then Post
- *
- * Nothing waits on a button press that has only one sensible answer, so
- * picking a photo starts the mood read straight away.
- */
+// The New post page, kept to three steps on one screen
 
 import { loadModel, onModelProgress, isModelReady } from './model.js';
 import { recommend, loadSongs, searchSongList, songKey, PAGE_SIZE } from './recommend.js';
@@ -28,20 +15,13 @@ import { resizeImage } from './resize.js';
 import { flashToast } from './toast.js';
 import { FEED_WINDOW_HOURS } from './config.js';
 
-// The same top bar, tab bar and sign in dialog as the feed.
+// The same top bar, tab bar and sign in dialog as the feed
 initPage();
 
-// Signing in or out here changes everything this page can do, including
-// whether the ~100 MB model is worth loading, so start the page over.
+// Signing in or out here changes everything this page can do
 onUserChange(() => window.location.reload());
 
-// Seven moods matching the --mood-* CSS tokens, each with several prompts.
-// SigLIP is trained on web alt-text, so it scores literal descriptions of
-// what is visible in the frame far higher than abstract mood words. Each
-// mood needs prompts for the three shapes a real upload takes: one face
-// close up (a selfie), a group or scene with people in it, and a photo with
-// no people at all. Missing any one of those makes the mood unreachable for
-// a whole category of photo.
+// Seven moods matching the --mood-* CSS tokens, each with several prompts
 const MOOD_PROMPTS = {
     joyful:     ['a selfie of a smiling person', 'a photo of people smiling and laughing', 'a photo of a happy celebration', 'a bright cheerful sunny photo'],
     melancholy: ['a photo of a person looking sad', 'a photo of a sad crying person', 'a photo of a lonely person sitting alone', 'a grey rainy gloomy photo'],
@@ -52,29 +32,19 @@ const MOOD_PROMPTS = {
     dark:       ['a dark photo taken at night', 'a photo of a city at night with lights', 'a moody dark shadowy photo'],
 };
 
-// Below this raw sigmoid score the model is not really recognising any mood,
-// only ranking the seven by which is least wrong (food, a desk, a pet).
-// The page still goes with the closest one, so there are always songs to
-// pick from, but it says "closest" instead of pretending to be sure, and
-// the mood can be changed with one tap.
-//
-// Measured on the sample set: real matches run from 7.0e-4 (the weakest) up
-// to 7.7e-1, while random noise tops out at 2.1e-4 and a page of text at
-// 4.9e-5.
+// Below this raw sigmoid score the model is not really recognising any mood
 const CONFIDENCE_FLOOR = 3e-4;
 
-// The order the mood choices are listed in, warm to cool to dark.
+// The order the mood choices are listed in, warm to cool to dark
 const MOOD_CHOICES = ['joyful', 'romantic', 'calm', 'nostalgic', 'melancholy', 'tense', 'dark'];
 
-// One flat list goes to the model; the Map takes each prompt back to its mood.
+// One flat list goes to the model; the Map takes each prompt back to its mood
 const MOOD_LABELS = Object.values(MOOD_PROMPTS).flat();
 const PROMPT_TO_MOOD = new Map(
     Object.entries(MOOD_PROMPTS).flatMap(([mood, prompts]) => prompts.map((prompt) => [prompt, mood]))
 );
 
-// Preload the model and the song list on page open, so both are usually
-// ready by the time a photo has been picked. Signed out visitors cannot
-// post, so they skip the ~100 MB download.
+// Preload the model and the song list on page open
 const topLoader = isSignedIn() ? createTopLoader() : null;
 if (topLoader) {
     onModelProgress((event) => {
@@ -94,8 +64,7 @@ if (topLoader) {
     });
 }
 
-/* A thin bar along the top edge while the model downloads. No words: the
-   mood line under the photo says what is happening when it matters. */
+// A thin bar along the top edge while the model downloads
 function createTopLoader() {
     const wrap = document.createElement('div');
     wrap.className = 'top-loader';
@@ -120,7 +89,7 @@ function createTopLoader() {
     };
 }
 
-// ---- the page's elements ----
+// the page's elements
 
 const pickForm = document.querySelector('[data-pick]');
 const fileInput = document.querySelector('#photo');
@@ -140,7 +109,7 @@ const postStatus = document.querySelector('[data-post-status]');
 const MAX_PHOTOS = 10;
 const SEARCH_LIMIT = 8;
 
-// ---- what is being composed ----
+// what is being composed
 
 let photos = [];              // the picked files, in order; the mood is read from the first
 let previewUrls = [];         // object URLs for those files, same order
@@ -157,10 +126,9 @@ let suggestionsShown = 0;
 let readToken = 0;            // bumps on every new photo, so a slow read of an old one is ignored
 let prepared = null;          // the upload-sized copies, being made in the background
 
-/* ---- step 1: the photo ---- */
+// step 1: the photo
 
-// A phone (coarse pointer) gets a Camera button, and its picker is the
-// gallery. A computer gets an Upload button plus drag and drop.
+// A phone (coarse pointer) gets a Camera button, and its picker is the gallery
 const isPhone = window.matchMedia('(pointer: coarse)').matches;
 const cameraOption = document.querySelector('[data-camera-option]');
 const pickLabel = document.querySelector('[data-pick-label]');
@@ -168,13 +136,7 @@ cameraOption.hidden = !isPhone;
 pickLabel.textContent = isPhone ? 'Gallery' : 'Upload';
 document.querySelector('[data-drop-hint]').hidden = isPhone;
 
-/*
- * On a phone, open the camera right where the photo goes, so a picture can
- * be taken straight away. Below it, one tap opens the gallery: a website
- * is never allowed to open someone's photos by itself. If the camera does
- * not start (no permission, no camera), the Camera and Gallery buttons
- * above are what stays.
- */
+// On a phone, open the camera right where the photo goes
 const camera = createCamera({
     box: document.querySelector('[data-camera]'),
     video: document.querySelector('[data-camera-view]'),
@@ -187,8 +149,7 @@ async function openCamera() {
     if (!isPhone || !isSignedIn()) return;
     const live = await camera.start();
     if (!live) return;
-    // The viewfinder takes the camera button's place; the gallery becomes
-    // a slim bar under it.
+    // The viewfinder takes the camera button's place; the gallery becomes a slim bar under it
     cameraOption.hidden = true;
     pickForm.classList.add('has-camera');
     pickLabel.textContent = 'Choose from gallery';
@@ -202,8 +163,7 @@ function isImage(file) {
 }
 
 function handleFiles(files) {
-    // Drag-drop and paste listen on window, so they fire even on the signed
-    // out view where there is nowhere to put a preview.
+    // Drag-drop and paste listen on window
     if (!isSignedIn()) return;
 
     const images = (files || []).filter(isImage);
@@ -215,11 +175,9 @@ function handleFiles(files) {
     previewUrls = photos.map((file) => URL.createObjectURL(file));
     prepared = null;
 
-    // Move on to the next screen straight away, with a placeholder where
-    // the photo goes, instead of a page that seems to ignore the tap.
+    // Move on to the next screen straight away, with a placeholder where the photo goes
     showPlaceholder();
-    // Clear the last photo's mood and songs now, so they never show under
-    // the new photo while it opens.
+    // Clear the last photo's mood and songs now
     readToken += 1;
     suggestions = [];
     chooseSong(null, null);
@@ -229,16 +187,14 @@ function handleFiles(files) {
     flow.hidden = false;
     postStatus.hidden = true;
 
-    // The photos get to paint before the mood model starts: the model's
-    // work holds up the page while it runs, so starting it first is what
-    // made the photo seem slow to appear.
+    // The photos get to paint before the mood model starts
     const picked = photos;
     showPhotos().then(() => afterPaint()).then(() => {
         if (photos === picked) readMood();
     });
 }
 
-/* Resolves after the browser has drawn the next frame. */
+// Resolves after the browser has drawn the next frame
 function afterPaint() {
     return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
 }
@@ -250,11 +206,7 @@ function showPlaceholder() {
     flowGallery.replaceChildren(box);
 }
 
-/*
- * The copies that will be uploaded (about 1440px, about 250 KB each).
- * Made once, in the background while a song is being picked, so pressing
- * Post does not have to wait for it. Started on first use otherwise.
- */
+// The copies that will be uploaded (about 1440px, about 250 KB each)
 function preparePhotos() {
     if (!prepared) {
         const files = photos;
@@ -263,12 +215,7 @@ function preparePhotos() {
     return prepared;
 }
 
-/*
- * Every picked photo, in the same gallery the feed uses: swipe or drag
- * between them, with dots and a 1/3 counter. Measuring the photos first
- * gives the gallery the post's real shape from the start, instead of a
- * jump once the first photo loads.
- */
+// Every picked photo, in the same gallery the feed uses: swipe or drag between them
 async function showPhotos() {
     const urls = previewUrls;
     const sizes = await Promise.all(urls.map(readImageSize));
@@ -306,18 +253,14 @@ function startOver() {
     openCamera();
 }
 
-/* ---- step 2: the mood, then the songs ---- */
+// step 2: the mood, then the songs
 
 function setMood(text, kind = '') {
     moodLine.className = 'flow__mood' + (kind ? ` flow__mood--${kind}` : '');
     moodLine.textContent = text;
 }
 
-/*
- * The seven moods as a row of chips, the selected one filled. The model
- * picks the first selection; a tap on any other chip swaps the songs to
- * that mood. One listener on the row handles every chip.
- */
+// The seven moods as a row of chips, the selected one filled
 function showMoodPicker(caption) {
     moodLine.className = 'flow__mood flow__mood--pick';
 
@@ -343,11 +286,7 @@ function showMoodPicker(caption) {
     moodLine.replaceChildren(label, row);
 }
 
-/*
- * The eighth chip: a mood of your own. Before anything is typed it reads
- * "+ Your own"; after, it shows the words, in the colour of the built in
- * mood they were matched to.
- */
+// The eighth chip: a mood of your own
 function renderOwnChip() {
     const chip = document.createElement('button');
     chip.type = 'button';
@@ -365,7 +304,7 @@ function renderOwnChip() {
     return chip;
 }
 
-/* Swap the chip for a text box; Enter or tapping away keeps what was typed. */
+// Swap the chip for a text box; Enter or tapping away keeps what was typed
 function editOwnMood(chip) {
     const input = document.createElement('input');
     input.type = 'text';
@@ -395,10 +334,7 @@ function editOwnMood(chip) {
     input.addEventListener('blur', () => finish(true));
 }
 
-/*
- * Keep the words, and find the built in mood behind them. Words the list
- * does not know ("main character") keep the mood already on screen.
- */
+// Keep the words, and find the built in mood behind them
 function setOwnMood(text) {
     ownMood = text;
     const base = moodFromWords(text, selectedMood || photoMood || moodGuess);
@@ -424,7 +360,7 @@ moodLine.addEventListener('click', (event) => {
 
 async function pickMood(mood, { own = false } = {}) {
     const token = readToken;
-    // A built in chip tapped replaces a typed mood; a typed one keeps it.
+    // A built in chip tapped replaces a typed mood; a typed one keeps it
     if (!own) ownMood = '';
     const sameSongs = mood === selectedMood;
     selectedMood = mood;
@@ -437,11 +373,10 @@ async function pickMood(mood, { own = false } = {}) {
     const label = moodLine.querySelector('.mood-pick__label');
     if (label) label.textContent = 'Vibe';
 
-    // Same built in mood as before: the songs already fit, leave them.
+    // Same built in mood as before: the songs already fit, leave them
     if (sameSongs && suggestions.length > 0) return;
 
-    // New suggestions from this mood alone, and the top one chosen, unless
-    // a searched song was already picked on purpose.
+    // New suggestions from this mood alone, and the top one chosen
     const keepChoice = chosenSong && searchInput.value.trim();
     suggestions = await recommend([{ mood, score: 1 }]);
     if (token !== readToken) return;
@@ -473,9 +408,7 @@ async function readMood() {
         if (token !== readToken) return;
         setMood('Reading the vibe...', 'busy');
 
-        // The model looks at 224 x 224 pixels, so a 12 megapixel phone
-        // photo is mostly wasted work. A small copy reads the same mood in
-        // a fraction of the time.
+        // The model looks at 224 x 224 pixels, so a 12 megapixel phone photo is mostly wasted work
         const small = await resizeImage(photos[0], { maxEdge: 448, quality: 0.9 });
         if (token !== readToken) return;
         const smallUrl = URL.createObjectURL(small.file);
@@ -487,10 +420,7 @@ async function readMood() {
         }
         if (token !== readToken) return;
 
-        // SigLIP scores every prompt on its own with a sigmoid, so the scores
-        // do not add up to 1. A mood takes the score of its strongest prompt;
-        // summing or averaging would punish a mood for having prompts that
-        // do not apply to this particular photo.
+        // SigLIP scores every prompt on its own with a sigmoid, so the scores do not add up to 1
         const best = new Map();
         for (const { label, score } of raw) {
             const mood = PROMPT_TO_MOOD.get(label);
@@ -503,8 +433,7 @@ async function readMood() {
         console.log('[vibecheck] mood scores:', scored);
         moodGuess = scored[0].mood;
 
-        // Always go with the closest mood, sure or not. When the model is
-        // unsure (food, objects), say "closest" and let the chips fix it.
+        // Always go with the closest mood, sure or not
         photoMood = scored[0].mood;
         photoMoodScore = scored[0].score;
         selectedMood = photoMood;
@@ -512,29 +441,24 @@ async function readMood() {
         const sure = scored[0].score >= CONFIDENCE_FLOOR;
         showMoodPicker(sure ? 'Vibe' : 'Closest vibe');
 
-        // When unsure, the runners-up are noise too, so draw from the
-        // closest mood alone rather than the whole spread.
+        // When unsure, the runners-up are noise too
         suggestions = await recommend(sure ? scored : [{ mood: photoMood, score: 1 }]);
         if (token !== readToken) return;
         suggestionsShown = 0;
         renderSongs();
 
-        // Now the page is idle while a song is chosen: shrink the photos
-        // for upload in the meantime.
+        // Now the page is idle while a song is chosen: shrink the photos for upload in the meantime
         preparePhotos();
     } catch (err) {
         unsubscribe();
         if (token !== readToken) return;
         console.error('[vibecheck] mood read failed:', err);
-        // The model could not run at all: hand the choice to the person.
+        // The model could not run at all: hand the choice to the person
         showMoodPicker('Pick a vibe');
     }
 }
 
-/*
- * The song list shows one of two things: the suggestions for this photo,
- * or, while something is typed in the search box, the search results.
- */
+// The song list shows either suggestions for this photo or search results
 function renderSongs() {
     const query = searchInput.value.trim();
     if (query) {
@@ -555,8 +479,7 @@ function renderSongs() {
     showItems(visible.map(({ song, mood }) => songItem(song, mood)));
     songMore.hidden = suggestionsShown >= suggestions.length;
 
-    // The top suggestion is chosen for you, so the common case is: pick a
-    // photo, press Post.
+    // The top suggestion is chosen for you, so the common case is: pick a photo, press Post
     if (!chosenSong) chooseSong(visible[0].song, visible[0].mood);
     else pinChosen();
 }
@@ -566,14 +489,9 @@ songMore.addEventListener('click', () => {
     renderSongs();
 });
 
-/* ---- searching every song ---- */
+// searching every song
 
-/*
- * Two sources, merged. The built in list is searched right here on the
- * device, so its best few matches show at once, even offline. Apple's
- * iTunes Search API (see itunes.js) then adds anything else in Apple
- * Music, each with a 30 second preview.
- */
+// Two sources, merged
 const LOCAL_LIMIT = 3;
 const searchCache = new Map();   // query -> songs, so retyping costs nothing
 let searchAbort = null;
@@ -582,7 +500,7 @@ async function searchSongs(query) {
     const key = query.toLowerCase();
     if (searchCache.has(key)) return searchCache.get(key);
 
-    // Only the newest search matters; cancel the one it replaces.
+    // Only the newest search matters; cancel the one it replaces
     if (searchAbort) searchAbort.abort();
     searchAbort = new AbortController();
 
@@ -593,7 +511,7 @@ async function searchSongs(query) {
 
 let searchToken = 0;
 
-/* The list's matches first, then Apple's, without the same song twice. */
+// The list's matches first, then Apple's, without the same song twice
 function mergeResults(local, online) {
     const seen = new Set(local.map(songKey));
     const extra = online.filter((song) => !seen.has(songKey(song)));
@@ -603,7 +521,7 @@ function mergeResults(local, online) {
 async function renderSearch(query) {
     const token = ++searchToken;
     songMore.hidden = true;
-    // A searched song has no mood of its own, so it wears the photo's.
+    // A searched song has no mood of its own, so it wears the photo's
     const mood = selectedMood || moodGuess;
 
     function show(songs, emptyText) {
@@ -638,15 +556,14 @@ async function renderSearch(query) {
         : `No songs found for "${query}".`);
 }
 
-// Search as you type, but only once the typing pauses for a moment.
+// Search as you type, but only once the typing pauses for a moment
 let searchTimer = null;
 searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(renderSongs, 300);
 });
 searchInput.addEventListener('keydown', (event) => {
-    // The keyboard's Search key on a phone: search now, and put the
-    // keyboard away so the results are not hidden behind it.
+    // The keyboard's Search key on a phone: search now
     if (event.key === 'Enter') {
         event.preventDefault();
         clearTimeout(searchTimer);
@@ -661,14 +578,9 @@ searchInput.addEventListener('keydown', (event) => {
     }
 });
 
-/* ---- choosing a song ---- */
+// choosing a song
 
-/*
- * Each song is built once and kept, keyed by the song object, so a song
- * that is playing keeps playing when the list around it changes: searching
- * moves the same element rather than throwing it away. Items that drop out
- * of the list are handed back to the player in showItems.
- */
+// Each song is built once and kept, keyed by the song object
 const itemsBySong = new Map();
 
 function songItem(song, mood) {
@@ -678,8 +590,7 @@ function songItem(song, mood) {
     item.className = 'song-card';
     item.songRef = song;
 
-    // Tap the song itself to hear it; tapping another one stops this one
-    // and puts it back to the start (restart).
+    // Tap the song itself to hear it
     const box = renderSongCard(song, mood, { card: item, tapToPlay: true });
     const preview = registerPost(item, box.embedHost, song, box.setPlayState, { follow: false, ignoreMute: true, restart: true });
     if (!preview) box.classList.add('song-box--no-preview');
@@ -695,7 +606,7 @@ function songItem(song, mood) {
     return item;
 }
 
-/* Put these items in the list, and release the players of any that left. */
+// Put these items in the list, and release the players of any that left
 function showItems(items) {
     const keep = new Set(items);
     if (chosenSong && itemsBySong.has(chosenSong)) keep.add(itemsBySong.get(chosenSong));
@@ -714,16 +625,14 @@ function chooseSong(song, mood) {
     markChosen();
 }
 
-/* The chosen song stays at the top of whichever list is showing, so
-   searching never hides what is already picked. */
+// The chosen song stays at the top of whichever list is showing
 function pinChosen() {
     const listed = [...songList.children].some((item) => item.songRef === chosenSong);
     if (chosenSong && !listed) songList.prepend(songItem(chosenSong, chosenSongMood));
     markChosen();
 }
 
-// The song object is shared between suggestions and search results, so
-// identity is enough to find it in either list.
+// The song object is shared between suggestions and search results
 function markChosen() {
     for (const item of songList.children) {
         const isChosen = !!chosenSong && item.songRef === chosenSong;
@@ -734,7 +643,7 @@ function markChosen() {
     }
 }
 
-/* ---- step 3: caption and post ---- */
+// step 3: caption and post
 
 postForm.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -750,35 +659,28 @@ postForm.addEventListener('submit', async (event) => {
     if (photos.length === 0) return fail('Pick a photo first.');
     if (!chosenSong) return fail('Pick a song first.');
 
-    // The post's mood is the one on screen: the model's closest, or the
-    // one tapped. Only if the model never ran and nothing was tapped does
-    // the chosen song's mood stand in.
+    // The post's mood is the one on screen: the model's closest, or the one tapped
     const mood = selectedMood || chosenSongMood || moodGuess;
 
     submitButton.disabled = true;
     postStatus.hidden = true;
 
     try {
-        // Shrink every photo first (about 4 MB down to about 250 KB), which
-        // also gives the final pixel size to store with the post.
+        // Shrink every photo first (about 4 MB down to about 250 KB)
         submitButton.textContent = 'Preparing';
         const resized = await preparePhotos();
 
-        // A photo the browser could not decode went through unchanged and
-        // unmeasured, so measure that one from its local preview instead.
+        // A photo the browser could not decode went through unchanged and unmeasured
         const sizes = await Promise.all(resized.map((item, i) => (item.w
             ? { w: item.w, h: item.h }
             : readImageSize(previewUrls[i]))));
 
-        // The photo goes to storage first, then the row. In this order a
-        // failed insert leaves an unused file rather than a post pointing at
-        // nothing.
+        // The photo goes to storage first, then the row
         const photoUrls = await uploadPhotos(resized.map((item) => item.file), (done, total) => {
             submitButton.textContent = total > 1 ? `Uploading ${done + 1} of ${total}` : 'Uploading';
         });
 
-        // Save the song's Apple preview with the post, so the feed can
-        // start it without looking it up first.
+        // Save the song's Apple preview with the post
         submitButton.textContent = 'Posting';
         const preview = chosenSong.preview || await findPreview(chosenSong);
         await createPost({
@@ -786,11 +688,9 @@ postForm.addEventListener('submit', async (event) => {
             caption: captionInput.value.trim(),
             mood,
             moodLabel: ownMood || null,
-            // The score belongs to the model's mood, not one picked by hand.
+            // The score belongs to the model's mood, not one picked by hand
             moodScore: moodPicked ? null : photoMoodScore,
-            // Store the song on the post rather than only its id, so the
-            // feed renders without a second lookup and a post keeps the
-            // song it was made with even if songs.json changes later.
+            // Store the song on the post rather than only its id
             song: {
                 title: chosenSong.title,
                 artist: chosenSong.artist,
@@ -814,10 +714,7 @@ postForm.addEventListener('submit', async (event) => {
     }
 });
 
-/*
- * Reads a file's pixel dimensions. The feed stores these with the post so
- * it can reserve the right shaped box before the photo arrives.
- */
+// Reads a file's pixel dimensions
 function readImageSize(url) {
     return new Promise((resolve) => {
         const probe = new Image();
@@ -828,7 +725,7 @@ function readImageSize(url) {
 }
 
 
-/* ---- the ways a photo can arrive ---- */
+// the ways a photo can arrive
 
 fileInput.addEventListener('change', (event) => handleFiles([...event.target.files]));
 if (cameraInput) cameraInput.addEventListener('change', (event) => handleFiles([...event.target.files]));
@@ -862,7 +759,7 @@ window.addEventListener('drop', (event) => {
 
 window.addEventListener('paste', (event) => {
     if (!event.clipboardData) return;
-    // Pasting text into the search box or the caption is just typing.
+    // Pasting text into the search box or the caption is just typing
     if (event.target.closest && event.target.closest('input, textarea')) return;
     const item = [...(event.clipboardData.items || [])].find((entry) => entry.type && entry.type.startsWith('image/'));
     const file = item && item.getAsFile();

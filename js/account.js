@@ -1,13 +1,4 @@
-/*
- * account.js
- *
- * The one control in the top right. Signed out it opens the sign in
- * dialog; signed in it shows the user's initials and opens a small menu.
- *
- * Avatar colours come from the mood palette, picked by hashing the user id.
- * Same person, same colour, every session and every device, without storing
- * anything.
- */
+// The one control in the top right
 
 import { getUser, isSignedIn, getProfile, AUTH_EVENT, AVATAR_EVENT } from './api.js';
 import { displayNameOf } from './session-ui.js';
@@ -28,11 +19,7 @@ export function avatarMood(seed) {
     return AVATAR_MOODS[Math.abs(hash) % AVATAR_MOODS.length];
 }
 
-/*
- * Puts a picture into an avatar circle, keeping the initials underneath
- * as the fallback: if the image fails to load, it removes itself and the
- * initials show again.
- */
+// Puts a picture into an avatar circle, keeping the initials underneath as the fallback
 export function setAvatarImage(el, url) {
     const old = el.querySelector('.avatar__img');
     if (old) old.remove();
@@ -51,7 +38,7 @@ export function setAvatarImage(el, url) {
     el.appendChild(img);
 }
 
-/* Builds the small round avatar used in post cards and headers. */
+// Builds the small round avatar used in post cards and headers
 export function renderAvatar(name, seed, url = null) {
     const el = document.createElement('span');
     el.className = `avatar avatar--${avatarMood(seed)}`;
@@ -67,11 +54,7 @@ export function renderAvatar(name, seed, url = null) {
     return el;
 }
 
-/*
- * Your own picture, for the top right button. Kept in localStorage so the
- * button does not flash initials on every page load before the profile
- * request returns.
- */
+// Your own picture, for the top right button
 const OWN_AVATAR_KEY = 'vibecheck-own-avatar';
 
 function cachedOwnAvatar(userId) {
@@ -87,7 +70,7 @@ function cacheOwnAvatar(userId, url) {
     try {
         localStorage.setItem(OWN_AVATAR_KEY, JSON.stringify({ userId, url }));
     } catch (err) {
-        // Storage blocked: the picture just loads a moment later.
+        // Storage blocked: the picture just loads a moment later
     }
 }
 
@@ -144,8 +127,7 @@ export function initAccountControl({ onOpenAuth }) {
         else closeMenu();
     });
 
-    // Click outside and Escape both close the menu, which is what every
-    // other menu on the web does.
+    // Click outside and Escape both close the menu
     document.addEventListener('click', (event) => {
         if (menu && !menu.hidden && !menu.contains(event.target)) closeMenu();
     });
@@ -161,12 +143,11 @@ export function initAccountControl({ onOpenAuth }) {
             const user = getUser();
             if (user && user.id === userId) setAvatarImage(button, url);
         } catch (err) {
-            // Initials are a fine fallback.
+            // Initials are a fine fallback
         }
     }
 
-    // A new picture from the profile page: update the button, and every
-    // avatar of this person already on the page.
+    // A new picture from the profile page: update the button
     window.addEventListener(AVATAR_EVENT, (event) => {
         const { userId, url } = event.detail || {};
         cacheOwnAvatar(userId, url);

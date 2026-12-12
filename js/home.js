@@ -1,25 +1,4 @@
-/*
- * home.js
- *
- * Entry point for index.html.
- *
- * The feed loads for everyone, signed in or not: the select policy on posts
- * allows anonymous reads, so a visitor can browse before deciding to join.
- * Signing in is what unlocks posting, not reading.
- *
- * Posts show as one column of cards, with everyone who posted as a rail
- * of faces down the left. Tapping one opens the
- * whole post in a bottom sheet, which also plays its song.
- *
- * Signed in, two tabs sit above the posts: Everyone, and Following (the
- * people you follow, plus you). The Following tab also lists new people
- * to follow, so an empty tab is a place to start rather than a dead end.
- *
- * The feed is today's vibe: only the last 24 hours (FEED_WINDOW_HOURS in
- * config.js). A post drops off the feed a day after it went up and lives
- * on in its author's calendar. With the window switched off, the feed
- * keeps every post, newest first.
- */
+// Entry point for index.html
 
 import { isConfigured, isSignedIn, getUser, getPost, countPostsSince, getProfile, listNewProfiles } from './api.js';
 import { FEED_WINDOW_HOURS } from './config.js';
@@ -46,15 +25,13 @@ const filterBar = document.querySelector('[data-feed-filter]');
 const tabBar = document.querySelector('[data-feed-tabs]');
 const suggestBox = document.querySelector('[data-suggest]');
 
-// Whose posts the feed shows: one person's id, or null for everyone. Kept
-// in the address as ?user=<id>, so back, forward and reload all keep it.
+// Whose posts the feed shows: one person's id, or null for everyone
 let filterUser = new URLSearchParams(window.location.search).get('user');
 
 let feed = null;
 let sheet = null;
 
-// The line above the feed says how long posts stay, or nothing when they
-// stay for good.
+// The line above the feed says how long posts stay, or nothing when they stay for good
 const windowLine = document.querySelector('[data-feed-window]');
 if (windowLine) {
     if (FEED_WINDOW_HOURS) {
@@ -64,22 +41,22 @@ if (windowLine) {
     }
 }
 
-/* ---- Everyone / Following ---- */
+// Everyone / Following
 
 const TAB_KEY = 'vibecheck-feed-tab';
 let tab = 'everyone';
 try {
     if (localStorage.getItem(TAB_KEY) === 'following') tab = 'following';
 } catch (err) {
-    // No storage (private window): start on Everyone.
+    // No storage (private window): start on Everyone
 }
 
-/* Signed out there is nobody you follow, so it is always Everyone. */
+// Signed out there is nobody you follow, so it is always Everyone
 function currentTab() {
     return isSignedIn() ? tab : 'everyone';
 }
 
-/* Whose posts the Following tab asks for: the people you follow, and you. */
+// Whose posts the Following tab asks for: the people you follow, and you
 function followingFeedIds() {
     if (currentTab() !== 'following') return null;
     return [getUser().id, ...followingIds()];
@@ -101,7 +78,7 @@ function setTab(name) {
     try {
         localStorage.setItem(TAB_KEY, tab);
     } catch (err) {
-        // Only a convenience; the tab still switches.
+        // Only a convenience; the tab still switches
     }
     paintTabs();
     if (filterUser) setFilter(null);
@@ -116,7 +93,7 @@ if (tabBar) {
         const button = event.target.closest('[data-feed-tab]');
         if (button) setTab(button.dataset.feedTab);
     });
-    // Arrow keys move between the two tabs, as a tablist should.
+    // Arrow keys move between the two tabs, as a tablist should
     tabBar.addEventListener('keydown', (event) => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
@@ -126,12 +103,7 @@ if (tabBar) {
     });
 }
 
-/*
- * People to follow, on the Following tab. The newest accounts first, minus
- * you and anyone you already follow. Someone you follow from here stays
- * in the list with the button showing Following, so the list does not
- * jump under your finger. Once you follow enough people it steps aside.
- */
+// People to follow, on the Following tab
 const SUGGEST_COUNT = 6;
 const SUGGEST_UNTIL = 10;    // following this many, the list goes away
 let suggestJob = 0;
@@ -164,11 +136,7 @@ async function renderSuggestions() {
     suggestBox.hidden = shown.length === 0;
 }
 
-/*
- * Following or unfollowing someone changes what the Following tab should
- * show. Wait a moment so a few taps in a row cost one reload, and never
- * reload under an open post: do it when the post closes.
- */
+// Following or unfollowing someone changes what the Following tab should show
 let refreshTimer = null;
 let refreshWaiting = false;
 
@@ -189,7 +157,7 @@ function refreshFollowing() {
 }
 
 window.addEventListener(FOLLOW_EVENT, (event) => {
-    // A null id is the first load of your follows, not a change.
+    // A null id is the first load of your follows, not a change
     if (!event.detail || !event.detail.userId) return;
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(refreshFollowing, 700);
@@ -197,7 +165,7 @@ window.addEventListener(FOLLOW_EVENT, (event) => {
 
 async function startFeed() {
     if (!grid || feed) return;
-    // The Following tab needs to know who you follow before it can ask.
+    // The Following tab needs to know who you follow before it can ask
     if (isSignedIn()) await loadFollowing();
     paintTabs();
     renderSuggestions();
@@ -233,20 +201,13 @@ async function startFeed() {
     feed.start();
     openLinkedPost();
 
-    // Opened already filtered (a reload, or a ?user= link).
+    // Opened already filtered (a reload, or a ?user= link)
     if (filterUser) showFilterBar();
 }
 
-/* ---- tap a face: just their posts ---- */
+// tap a face: just their posts
 
-/*
- * Filtering happens right here in the page, not on the server. The feed
- * already holds these posts, so hiding everyone else's cards is instant:
- * nothing is fetched again, rebuilt, or re-downloaded, and a song that is
- * playing keeps its place. If the person has older posts further down,
- * the feed's own load-more pulls them in as usual, because hiding cards
- * brings the end of the feed into view.
- */
+// Filtering happens right here in the page, not on the server
 function applyFilter() {
     if (!grid) return;
     for (const tile of grid.querySelectorAll('.tile')) {
@@ -254,7 +215,7 @@ function applyFilter() {
     }
 }
 
-/* Pick out the face being filtered to, and fade the rest. */
+// Pick out the face being filtered to, and fade the rest
 function markRail() {
     if (!posters) return;
     posters.classList.toggle('is-filtering', Boolean(filterUser));
@@ -274,7 +235,7 @@ async function showFilterBar() {
     filterBar.querySelector('[data-filter-profile]').href = profileUrl(id);
     const nameEl = filterBar.querySelector('[data-filter-name]');
 
-    // The name is usually right there on the face; otherwise ask for it.
+    // The name is usually right there on the face; otherwise ask for it
     const face = posters && posters.querySelector(`.poster[data-user-id="${CSS.escape(id)}"] .poster__name`);
     let name = face ? face.textContent : '';
     if (!name) {
@@ -304,15 +265,12 @@ function setFilter(id, { push = true } = {}) {
     showFilterBar();
     applyFilter();
 
-    // Back to the top of the feed, at once; a smooth scroll over a list
-    // that just changed height is what feels laggy.
+    // Back to the top of the feed, at once
     if (grid && grid.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
 }
 
 if (posters) {
-    // One listener for every face. A plain click filters; a click with a
-    // modifier (new tab, new window) is left to the link, which goes to the
-    // profile.
+    // One listener for every face
     posters.addEventListener('click', (event) => {
         const face = event.target.closest('.poster');
         if (!face || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -326,13 +284,13 @@ if (filterBar) {
     filterBar.querySelector('[data-filter-clear]').addEventListener('click', () => setFilter(null));
 }
 
-// Back and forward move between filtered and unfiltered.
+// Back and forward move between filtered and unfiltered
 window.addEventListener('popstate', () => {
     const id = new URLSearchParams(window.location.search).get('user');
     if (id !== filterUser) setFilter(id, { push: false });
 });
 
-/* ---- a shared link: ?post=<id> opens that post over the feed ---- */
+// a shared link: ?post=<id> opens that post over the feed
 
 async function openLinkedPost() {
     const params = new URLSearchParams(window.location.search);
@@ -352,7 +310,7 @@ async function openLinkedPost() {
     }
     sheet.open(post);
 
-    // Closing it leaves a plain feed address, so a reload does not reopen it.
+    // Closing it leaves a plain feed address, so a reload does not reopen it
     document.querySelector('[data-post-sheet]').addEventListener('close', forgetLinkedPost, { once: true });
 }
 
@@ -362,16 +320,7 @@ function forgetLinkedPost() {
     history.replaceState(null, '', url);
 }
 
-/*
- * ---- "2 new posts" ----
- *
- * About once a minute, ask how many posts are newer than the newest one
- * on screen. Only the count comes back, no posts, and only while the tab
- * is actually being looked at; coming back to the tab checks at once. If
- * there are any, a pill appears at the top. Tapping it scrolls up and
- * loads the feed fresh, rather than shoving posts in above whatever you
- * are reading.
- */
+// "2 new posts"
 const CHECK_EVERY_MS = 60 * 1000;
 let newestSeen = null;
 
@@ -382,7 +331,7 @@ async function checkForNewPosts() {
         newPill.querySelector('[data-new-posts-text]').textContent = `${count} new ${count === 1 ? 'post' : 'posts'}`;
         newPill.hidden = count === 0;
     } catch (err) {
-        // A missed check is fine; the next one will try again.
+        // A missed check is fine; the next one will try again
     }
 }
 
@@ -412,12 +361,11 @@ if (!isConfigured()) {
     startFeed();
 }
 
-// Signing in or out changes which posts show a delete button, and swaps the
-// avatar, so repaint the grid rather than leaving a stale view.
+// Signing in or out changes which posts show a delete button, and swaps the avatar
 onUserChange(async () => {
     applySession();
     if (sheet) sheet.reset();
-    // Which hearts are filled, and who you follow, depend on who is signed in.
+    // Which hearts are filled, and who you follow, depend on who is signed in
     resetLikes();
     resetComments();
     resetFollowing();

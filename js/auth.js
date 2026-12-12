@@ -1,22 +1,8 @@
-/*
- * auth.js
- *
- * The sign in / create account forms on index.html. Handles the tab
- * switch, validation messages, and the two submits.
- *
- * Form submit rather than a click handler on the button, so the Enter key
- * works and the browser's own required/type=email checks come for free.
- */
+// The sign in / create account forms on index.html
 
 import { signIn, signUp, isConfigured, isUsernameFree, USERNAME_PATTERN } from './api.js';
 
-/*
- * The username field. It only ever holds what a username may contain:
- * typing is lowercased and anything else dropped as you type. Until you
- * touch it, it follows the display name ("Dan Kim" -> "dankim"). After
- * a short pause it asks whether the name is free and says so under the
- * field, so the clash shows up before the submit, not after.
- */
+// The username field
 export function cleanUsername(text) {
     return String(text || '').toLowerCase().replace(/[^a-z0-9_]+/g, '').slice(0, 20);
 }
@@ -54,7 +40,7 @@ function wireUsername(form) {
             try {
                 known.set(name, await isUsernameFree(name));
             } catch (err) {
-                // Cannot tell right now; the database still refuses a clash.
+                // Cannot tell right now; the database still refuses a clash
                 say('', '');
                 return true;
             }
@@ -107,11 +93,7 @@ function setBusy(form, busy, labelWhenBusy) {
     button.textContent = busy ? labelWhenBusy : button.dataset.idleLabel || button.textContent;
 }
 
-/*
- * After a successful sign in or sign up: wipe the typed password, and close
- * the dialog when the form is inside one. On a page that is not a dialog
- * (nothing uses that yet) it simply does nothing.
- */
+// After a successful sign in or sign up: wipe the typed password
 function finish(form) {
     form.reset();
     setBusy(form, false);
@@ -159,8 +141,7 @@ export function initAuthForms() {
             setBusy(signinForm, true, 'Signing in');
             try {
                 await signIn(data.get('email').trim(), data.get('password'));
-                // The auth event repaints the feed and the avatar, so there
-                // is nothing to reload. Just get out of the way.
+                // The auth event repaints the feed and the avatar, so there is nothing to reload
                 finish(signinForm);
             } catch (err) {
                 console.error('[vibecheck] sign in failed:', err);
@@ -217,11 +198,7 @@ export function initAuthForms() {
     }
 }
 
-/*
- * Supabase error text is accurate but unfriendly ("Invalid login
- * credentials"). Translate the common ones and fall back to the raw
- * message so nothing is ever swallowed.
- */
+// Supabase error text is accurate but unfriendly ("Invalid login credentials")
 function friendlyError(err, action) {
     const raw = (err && err.message) || '';
     if (/invalid login credentials/i.test(raw)) return 'That email and password do not match.';

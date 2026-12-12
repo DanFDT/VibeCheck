@@ -1,23 +1,4 @@
-/*
- * profile.js
- *
- * Entry point for profile.html: one person's posts as a month calendar.
- *
- * The feed only holds the last 24 hours. After that a post lives here, on
- * the day it was made. One post per day (it can hold several photos), so
- * each square of the month is one day's vibe: its photo, edged in its mood
- * colour. Above the calendar, the month's mood mix as a bar.
- *
- * Whose profile comes from the address, profile.html?id=<user id> or
- * profile.html?u=<username>, so a profile can be linked to. The month is in the address too
- * (&month=2026-11), so the back button steps back through the months you
- * looked at. With no id it falls back to your own profile, and if you are
- * signed out as well, it asks you to sign in.
- *
- * Tapping a day opens that post in the same bottom sheet as the feed,
- * which plays its song. Delete is in the sheet, on your own posts only;
- * Row Level Security enforces the same rule on the server.
- */
+// Entry point for profile.html: one person's posts as a month calendar
 
 import { isConfigured, getUser, getProfile, getProfileByUsername, countPosts, countFollows, listPosts, deletePost, setAvatar } from './api.js';
 import { renderFollowButton, loadFollowing, isFollowing, FOLLOW_EVENT } from './follows.js';
@@ -48,7 +29,7 @@ const profileTab = document.querySelector('.tabbar [data-my-profile]');
 
 const MOOD_ORDER = ['joyful', 'calm', 'romantic', 'nostalgic', 'melancholy', 'dark', 'tense'];
 
-// Everything about the profile being shown.
+// Everything about the profile being shown
 const view = {
     userId: null,
     profile: null,
@@ -58,19 +39,13 @@ const view = {
     loadToken: 0,        // ignore answers to requests that are out of date
 };
 
-// Months already fetched, keyed "2026-11", so paging back and forth does
-// not ask the server again. Cleared when a post is deleted.
+// Months already fetched, keyed "2026-11"
 const monthCache = new Map();
 
-// Posts in the month on screen, by day of the month: day -> [posts],
-// newest first.
+// Posts in the month on screen, by day of the month: day -> [posts], newest first
 let postsByDay = new Map();
 
-/*
- * Saving the Edit profile dialog: keep the new values, draw the header
- * again, and if the address names you by your old @username, point it at
- * the new one so a reload still finds you.
- */
+// Saving the Edit profile dialog: keep the new values, draw the header again
 const editor = initProfileEditor({
     onSaved(saved, fields) {
         view.profile = { ...view.profile, ...saved };
@@ -92,15 +67,13 @@ const sheet = createPostSheet({
     onDelete: handleDelete,
 });
 
-/* ------------------------------------------------------------------ */
-/* dates                                                               */
-/* ------------------------------------------------------------------ */
+// dates
 
 function monthKey(year, month) {
     return `${year}-${String(month + 1).padStart(2, '0')}`;
 }
 
-/* "2026-11" -> { year: 2026, month: 10 }, or null if it is not a month. */
+// "2026-11" -> { year: 2026, month: 10 }, or null if it is not a month
 function parseMonth(text) {
     const match = /^(\d{4})-(\d{2})$/.exec(text || '');
     if (!match) return null;
@@ -110,7 +83,7 @@ function parseMonth(text) {
     return { year, month };
 }
 
-/* Month arithmetic through Date, which rolls December over into January. */
+// Month arithmetic through Date, which rolls December over into January
 function addMonths(year, month, delta) {
     const date = new Date(year, month + delta, 1);
     return { year: date.getFullYear(), month: date.getMonth() };
@@ -131,9 +104,7 @@ function joinedMonth() {
     return { year: joined.getFullYear(), month: joined.getMonth() };
 }
 
-/* ------------------------------------------------------------------ */
-/* small helpers                                                       */
-/* ------------------------------------------------------------------ */
+// small helpers
 
 function setState(text) {
     if (!state) return;
@@ -179,9 +150,7 @@ function svgChevron(direction) {
     return svg;
 }
 
-/* ------------------------------------------------------------------ */
-/* header                                                              */
-/* ------------------------------------------------------------------ */
+// header
 
 function renderHead(count) {
     view.postCount = count;
@@ -219,7 +188,7 @@ function renderHead(count) {
     }
     text.appendChild(stats);
 
-    // Filled in by loadFollowCounts, which runs alongside.
+    // Filled in by loadFollowCounts, which runs alongside
     const follows = document.createElement('p');
     follows.className = 'profile-head__follows';
     follows.dataset.profileFollows = '';
@@ -244,7 +213,7 @@ function renderHead(count) {
         compose.title = 'New post';
         compose.appendChild(icon('plus', 18));
 
-        // Edit and New post side by side, under the counts.
+        // Edit and New post side by side, under the counts
         const actions = document.createElement('div');
         actions.className = 'profile-head__actions';
         actions.append(edit, compose);
@@ -256,11 +225,7 @@ function renderHead(count) {
     document.title = `${name} - VibeCheck`;
 }
 
-/*
- * On your own profile the avatar is a button over a hidden file input:
- * choose a photo and it is cropped square, shrunk to 512px, uploaded,
- * and every copy of your avatar on the page updates (AVATAR_EVENT).
- */
+// On your own profile the avatar is a button over a hidden file input
 function renderAvatarPicker(avatar) {
     const wrap = document.createElement('label');
     wrap.className = 'avatar-picker';
@@ -302,9 +267,7 @@ function renderAvatarPicker(avatar) {
     return wrap;
 }
 
-/* ------------------------------------------------------------------ */
-/* followers                                                           */
-/* ------------------------------------------------------------------ */
+// followers
 
 let followCounts = null;   // { followers, following } for the profile on screen
 
@@ -325,22 +288,17 @@ async function loadFollowCounts(userId) {
     try {
         const counts = await countFollows(userId);
         if (view.userId !== userId) return;   // moved on to another profile
-        // Remember whether you were in that count, so a tap can move it
-        // by exactly one.
+        // Remember whether you were in that count, so a tap can move it by exactly one
         await loadFollowing();
         followCounts = { ...counts, youFollow: isFollowing(userId) };
     } catch (err) {
-        // No follows table yet (SQL not run): leave the line empty.
+        // No follows table yet (SQL not run): leave the line empty
         console.warn('[vibecheck] could not count follows:', err);
     }
     paintFollowCounts();
 }
 
-/*
- * Following or unfollowing the person on screen moves their follower
- * count at once, the same moment the button flips, instead of asking the
- * server again.
- */
+// Following or unfollowing the person on screen moves their follower count at once
 window.addEventListener(FOLLOW_EVENT, (event) => {
     const { userId } = event.detail || {};
     if (!followCounts || !userId || userId !== view.userId) return;
@@ -363,17 +321,13 @@ async function refreshCount() {
     }
 }
 
-/* ------------------------------------------------------------------ */
-/* the month                                                           */
-/* ------------------------------------------------------------------ */
+// the month
 
 async function fetchMonth(year, month) {
     const key = monthKey(year, month);
     if (monthCache.has(key)) return monthCache.get(key);
 
-    // Local midnight on the 1st, to local midnight on the 1st of the next
-    // month, sent as UTC instants. A month has at most 31 posts at one a
-    // day; the limit leaves room for days posted before that rule.
+    // Local midnight on the 1st, to local midnight on the 1st of the next month
     const start = new Date(year, month, 1);
     const end = new Date(year, month + 1, 1);
     const rows = await listPosts({
@@ -386,10 +340,7 @@ async function fetchMonth(year, month) {
     return rows;
 }
 
-/*
- * The mood mix: count each mood with a Map, then turn the counts into
- * bar segments and a legend, biggest first.
- */
+// The mood mix: count each mood with a Map
 function renderMoodSummary(rows) {
     const counts = new Map();
     for (const post of rows) counts.set(post.mood, (counts.get(post.mood) || 0) + 1);
@@ -435,7 +386,7 @@ function renderCalendar(year, month) {
 
     const cells = [];
 
-    // Blank squares before the 1st, so it lands under the right weekday.
+    // Blank squares before the 1st, so it lands under the right weekday
     for (let i = 0; i < offset; i += 1) {
         const blank = document.createElement('li');
         blank.className = 'day day--blank';
@@ -458,8 +409,7 @@ function renderCalendar(year, month) {
 
         const posts = postsByDay.get(day);
         if (posts) {
-            // The square shows the day's latest post; a small number says
-            // how many more are behind it.
+            // The square shows the day's latest post; a small number says how many more are behind it
             const post = posts[0];
             const button = document.createElement('button');
             button.type = 'button';
@@ -532,10 +482,10 @@ async function showMonth() {
         monthSection.removeAttribute('aria-busy');
         return;
     }
-    // A newer month was asked for while this one loaded: drop this one.
+    // A newer month was asked for while this one loaded: drop this one
     if (token !== view.loadToken) return;
 
-    // Rows come newest first, so each day's list is newest first too.
+    // Rows come newest first, so each day's list is newest first too
     postsByDay = new Map();
     for (const post of rows) {
         const day = new Date(post.created_at).getDate();
@@ -553,8 +503,6 @@ async function showMonth() {
         renderMoodSummary(rows);
         renderCalendar(year, month);
     };
-    // Cross-fade one month into the next where the browser supports view
-    // transitions and the person has not asked for reduced motion.
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (document.startViewTransition && !calm && calendar.children.length > 0) {
         document.startViewTransition(paint);
@@ -564,7 +512,7 @@ async function showMonth() {
     monthSection.removeAttribute('aria-busy');
 }
 
-/* Move by whole months, and record it in the address for the back button. */
+// Move by whole months, and record it in the address for the back button
 function goToMonth(target, { push = true } = {}) {
     view.year = target.year;
     view.month = target.month;
@@ -586,9 +534,7 @@ function step(delta) {
     goToMonth(target);
 }
 
-/* ------------------------------------------------------------------ */
-/* delete, from the sheet                                              */
-/* ------------------------------------------------------------------ */
+// delete, from the sheet
 
 async function handleDelete(post) {
     const ok = window.confirm('Delete this post? This cannot be undone.');
@@ -607,16 +553,14 @@ async function handleDelete(post) {
     return true;
 }
 
-/* ------------------------------------------------------------------ */
-/* loading a profile                                                   */
-/* ------------------------------------------------------------------ */
+// loading a profile
 
 async function load() {
     const params = new URLSearchParams(window.location.search);
     const me = getUser();
     let userId = params.get('id') || (me ? me.id : null);
 
-    // A link by @username: look the person up first, then carry on by id.
+    // A link by @username: look the person up first, then carry on by id
     const username = params.get('u');
     if (username && !params.get('id')) {
         setState('Loading profile...');
@@ -653,7 +597,7 @@ async function load() {
     let profile;
     let count = null;
     try {
-        // Both at once: neither needs the other's answer.
+        // Both at once: neither needs the other's answer
         [profile, count] = await Promise.all([getProfile(userId), countPosts(userId)]);
     } catch (err) {
         console.error('[vibecheck] could not load profile:', err);
@@ -663,7 +607,7 @@ async function load() {
 
     if (!profile) {
         if (view.isMine) {
-            // Your own row can lag a moment behind sign up.
+            // Your own row can lag a moment behind sign up
             profile = { id: userId, display_name: displayNameOf(me), created_at: me.created_at };
         } else {
             head.hidden = true;
@@ -678,22 +622,20 @@ async function load() {
     renderHead(count);
     loadFollowCounts(userId);
 
-    // The month from the address if there is a valid one, else this month.
+    // The month from the address if there is a valid one, else this month
     const asked = parseMonth(params.get('month'));
     const start = asked && compareMonths(asked, thisMonth()) <= 0 ? asked : thisMonth();
     goToMonth(start, { push: false });
 }
 
-/* ------------------------------------------------------------------ */
-/* events                                                              */
-/* ------------------------------------------------------------------ */
+// events
 
 prevButton.replaceChildren(svgChevron('left'));
 nextButton.replaceChildren(svgChevron('right'));
 prevButton.addEventListener('click', () => step(-1));
 nextButton.addEventListener('click', () => step(1));
 
-// One listener for every day in the calendar (event delegation).
+// One listener for every day in the calendar (event delegation)
 calendar.addEventListener('click', (event) => {
     const button = event.target.closest('[data-day]');
     if (!button) return;
@@ -704,8 +646,7 @@ calendar.addEventListener('click', (event) => {
     sheet.openPosts(posts, { label });
 });
 
-// Arrow keys page through months, unless a dialog is open or you are
-// typing somewhere.
+// Arrow keys page through months, unless a dialog is open or you are typing somewhere
 document.addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     if (document.querySelector('dialog[open]')) return;
@@ -714,7 +655,7 @@ document.addEventListener('keydown', (event) => {
     step(event.key === 'ArrowLeft' ? -1 : 1);
 });
 
-// Back and forward step through the months in the address.
+// Back and forward step through the months in the address
 window.addEventListener('popstate', () => {
     const asked = parseMonth(new URLSearchParams(window.location.search).get('month'));
     if (asked && view.profile) goToMonth(asked, { push: false });
@@ -728,11 +669,10 @@ if (!isConfigured()) {
     load();
 }
 
-// Signing in or out changes whether this is your profile and which posts
-// can be deleted, so build it again.
+// Signing in or out changes whether this is your profile and which posts can be deleted
 onUserChange(() => {
     applySession();
-    // Which hearts are filled depends on who is signed in.
+    // Which hearts are filled depends on who is signed in
     resetLikes();
     resetComments();
     if (isConfigured()) load();

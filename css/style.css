@@ -1,7 +1,7 @@
 :root {
     color-scheme: light;
 
-    /* Cobalt Sky: pale sky blue, white cards, navy ink, one cobalt accent. */
+    /* Cobalt Sky: pale sky blue, white cards, navy ink, one cobalt accent */
     --bg: #EEF3FB;
     --surface: #FFFFFF;
     --surface-2: #DCE6F6;
@@ -125,7 +125,7 @@ button {
     outline-offset: 2px;
 }
 
-/* ---- index.html ---- */
+/* index.html */
 
 .page-index {
     min-height: 100dvh;
@@ -205,9 +205,7 @@ button {
     color: var(--muted);
 }
 
-/* The hidden property works through a UA rule that any author display
-   rule outranks, so .upload and .analyze-status stayed visible when JS set
-   element.hidden = true. This makes hidden mean hidden everywhere. */
+/* The hidden property works through a UA rule that any author display rule outranks */
 [hidden] {
     display: none !important;
 }
@@ -333,8 +331,7 @@ button {
     max-width: 34rem;
 }
 
-/* A weak read still shows the ranking, but dimmed, so it reads as evidence
-   rather than as an answer. */
+/* A weak read still shows the ranking, but dimmed */
 .mood-results--unsure .mood-ranked {
     opacity: 0.55;
 }
@@ -404,7 +401,7 @@ body.is-dropping::before {
     color: var(--muted);
 }
 
-/* ---- result.html ---- */
+/* result.html */
 
 .page-result main {
     padding-block: 2rem 4rem;
@@ -468,15 +465,12 @@ body.is-dropping::before {
     flex-shrink: 0;
 }
 
-/* Fallback cover tints for the static cards on result.html. The upload page
-   uses real album art and falls back to the mood colour, see .song-cover--*
-   below. */
+/* Fallback cover tints for the static cards on result.html */
 .song-cover--a { background: var(--mood-calm); }
 .song-cover--b { background: var(--mood-melancholy); }
 .song-cover--c { background: var(--mood-dark); }
 
-/* Mood-coloured covers for the songs picked on the upload page. The colour
-   shows through whenever a cover image is missing or fails to load. */
+/* Mood-coloured covers for the songs picked on the upload page */
 .song-cover--joyful     { background: var(--mood-joyful); }
 .song-cover--melancholy { background: var(--mood-melancholy); }
 .song-cover--tense      { background: var(--mood-tense); }
@@ -535,8 +529,7 @@ body.is-dropping::before {
     border-color: var(--muted);
 }
 
-/* The upload page appends this under the mood list, where result.html has it
-   as a standalone section. */
+/* The upload page appends this under the mood list */
 .preview .result-songs {
     margin-top: 1.75rem;
     width: 100%;
@@ -615,13 +608,10 @@ body.is-dropping::before {
     border: 0;
 }
 
-/* ---- mood colours ---- */
-/* One colour per mood, matching the seven moods the analyser returns.
-   Referenced by name across the pages, so a value can change here without
-   touching any HTML. */
+/* mood colours */
+/* One colour per mood, matching the seven moods the analyser returns */
 :root {
-    /* Deep enough to read as text on the pale page, and to carry white
-       text when used as a fill. */
+    /* Deep enough to read as text on the pale page, and to carry white text when used as a fill */
     --mood-calm:       #1F7A4C;
     --mood-joyful:     #8A5800;
     --mood-tense:      #B8352A;
@@ -632,18 +622,8 @@ body.is-dropping::before {
 }
 
 
-/* ---- dark mode ---- */
-/*
- * Cobalt Night: the same blues, turned down. The page is a deep navy, not
- * black, so photos keep their edges and the cards still read as cards.
- * The accent and the mood colours are lifted a step, enough to read as
- * text on the dark page while still carrying white text as a fill.
- *
- * It follows the device setting unless the person picked one with the
- * switch in the top bar, which sets data-theme on <html> (theme.js). The
- * block is written twice because a media query cannot be combined with
- * the attribute in one selector list.
- */
+/* dark mode */
+/* Cobalt Night: the same blues, turned down */
 :root {
     --accent-hover: #1F47B8;
     --hover: #CBD8EE;              /* a surface-2 control under the pointer */
@@ -698,7 +678,7 @@ body.is-dropping::before {
     }
 }
 
-/* ---- diary.html ---- */
+/* diary.html */
 
 .page-diary main {
     padding-block: 2rem 4rem;
@@ -829,7 +809,7 @@ body.is-dropping::before {
 .bar-romantic   { background: var(--mood-romantic); }
 .bar-nostalgic  { background: var(--mood-nostalgic); }
 
-/* ---- compose: choosing a song and writing the post ---- */
+/* compose: choosing a song and writing the post */
 
 .song-card.is-chosen {
     outline: 2px solid var(--accent);
@@ -913,7 +893,7 @@ body.is-dropping::before {
     border: 0;
 }
 
-/* ---- compose: the extra photos in a post ---- */
+/* compose: the extra photos in a post */
 
 .preview-strip {
     display: flex;

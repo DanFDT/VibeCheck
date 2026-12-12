@@ -1,18 +1,4 @@
-/*
- * search.js
- *
- * Find people by name or @username, and follow them from the results.
- *
- * A magnifier in the top bar opens a native <dialog> with one search box.
- * Every keystroke waits 250 ms for the typing to settle, then asks
- * Supabase for matching profiles. A newer keystroke cancels the request
- * still in flight (AbortController), so a slow answer for "da" can never
- * land on top of the answer for "dan". Answers are kept in a Map, so
- * deleting a letter shows the earlier results straight away.
- *
- * The button and the dialog are built here rather than written into each
- * page, so every page that calls initSearch() gets the same search.
- */
+// Find people by name or @username, and follow them from the results
 
 import { searchProfiles } from './api.js';
 import { renderAvatar } from './account.js';
@@ -80,7 +66,7 @@ function buildDialog() {
     dialog.append(bar, status, list);
     document.body.appendChild(dialog);
 
-    // A tap on the dimmed backdrop closes it, like the post sheet.
+    // A tap on the dimmed backdrop closes it, like the post sheet
     dialog.addEventListener('click', (event) => {
         if (event.target === dialog) dialog.close();
     });
@@ -88,7 +74,7 @@ function buildDialog() {
     return { dialog, input, status, list };
 }
 
-/* One person row; the Following tab's suggestions use it too. */
+// One person row; the Following tab's suggestions use it too
 export function renderPerson(person) {
     const item = document.createElement('li');
 
@@ -173,7 +159,7 @@ export function initSearch() {
                 timer = setTimeout(() => run(query), cache.has(query) || !query ? 0 : WAIT_MS);
             });
         }
-        // Follow buttons need to know who you already follow.
+        // Follow buttons need to know who you already follow
         loadFollowing();
         show(cache.get(ui.input.value.trim()) || [], ui.input.value.trim());
         ui.dialog.showModal();
@@ -183,7 +169,7 @@ export function initSearch() {
 
     opener.addEventListener('click', open);
 
-    // "/" opens search from anywhere, unless you are already typing.
+    // "/" opens search from anywhere, unless you are already typing
     document.addEventListener('keydown', (event) => {
         if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
         const typing = event.target.closest('input, textarea, select, [contenteditable="true"]');

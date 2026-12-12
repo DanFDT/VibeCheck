@@ -1,18 +1,4 @@
-/*
- * posters.js
- *
- * The row of round avatars above the feed: everyone who has posted, most
- * recent first, one circle per person. Each one links to that person's
- * profile.
- *
- * Built from the posts the feed has already loaded rather than from a
- * separate request. A Map keyed by user id keeps the first post seen for
- * each person, and since the feed is newest first, that is their latest.
- *
- * The ring takes the mood colour of that latest post, but only if it is
- * from the last 24 hours. Older than that, the ring goes grey, so a glance
- * at the row says who posted today.
- */
+// The column of faces beside the feed: everyone who has posted, newest first
 
 import { initialsOf, setAvatarImage } from './account.js';
 import { timeAgo } from './feed.js';
@@ -24,14 +10,7 @@ export function profileUrl(userId) {
     return `profile.html?${new URLSearchParams({ id: userId })}`;
 }
 
-/*
- * The rail is redrawn every time the feed loads another page, and each
- * page can add people further down. Rebuilding it from scratch every
- * time made it blink, and the new faces just popped in. So the faces
- * already there are kept as they are (keyed by person and their latest
- * post), and only new ones are added, fading and sliding in one after
- * another.
- */
+// The rail is redrawn every time the feed loads another page
 export function renderPosters(list, posts) {
     if (!list) return;
 
@@ -54,9 +33,7 @@ export function renderPosters(list, posts) {
         return item;
     });
 
-    // Usually the new faces simply go on the end: add just those, so the
-    // ones already on screen are not touched at all. Anything else (a new
-    // post moved someone to the top) rebuilds the order.
+    // Usually the new faces simply go on the end: add just those
     const current = [...list.children];
     const sameStart = current.length <= items.length && current.every((item, i) => item === items[i]);
     if (sameStart) list.append(...items.slice(current.length));
@@ -87,8 +64,7 @@ function renderPoster(post, now) {
     const link = document.createElement('a');
     link.className = 'poster' + (fresh ? ` poster--${post.mood}` : ' poster--old');
     link.href = profileUrl(post.user_id);
-    // On the feed a tap filters to this person (home.js); the href still
-    // goes to their profile for a new tab, or anywhere without that script.
+    // On the feed a tap filters to this person (home.js)
     link.dataset.userId = post.user_id;
     link.setAttribute('aria-label', `${name}, last posted ${timeAgo(post.created_at)}`);
 
