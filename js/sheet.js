@@ -57,7 +57,50 @@ export function createPostSheet({ dialog, onDelete }) {
         if (dialog.open) return;
         if (typeof dialog.showModal === 'function') dialog.showModal();
         else dialog.setAttribute('open', '');
+        followKeyboard(true);
     }
+
+    /*
+     * The phone keyboard. Opening it shrinks what you can see (the visual
+     * viewport) but not the page the sheet is pinned to, so the browser
+     * slides everything up to keep the comment box in view and the sheet
+     * comes loose from the bottom, with the feed showing under it. While
+     * the sheet is open it is pinned to the visible area instead: its
+     * bottom on the top of the keyboard, never taller than what is left.
+     * window.visualViewport reports that area, and fires 'resize' and
+     * 'scroll' as the keyboard comes and goes.
+     */
+    const viewport = window.visualViewport;
+
+    function fitToViewport() {
+        if (!viewport || !dialog.open) return;
+        // Zoomed in with two fingers: leave the sheet where it is.
+        if (viewport.scale > 1.01) return;
+        dialog.style.top = `${viewport.offsetTop + viewport.height}px`;
+        dialog.style.bottom = 'auto';
+        dialog.style.translate = '0 -100%';
+        dialog.style.maxHeight = `${Math.round(viewport.height * 0.94)}px`;
+    }
+
+    function followKeyboard(on) {
+        if (!viewport) return;
+        if (on) {
+            viewport.addEventListener('resize', fitToViewport);
+            viewport.addEventListener('scroll', fitToViewport);
+            fitToViewport();
+            return;
+        }
+        viewport.removeEventListener('resize', fitToViewport);
+        viewport.removeEventListener('scroll', fitToViewport);
+        for (const name of ['top', 'bottom', 'translate', 'maxHeight']) dialog.style[name] = '';
+    }
+
+    // Tapping into the comment box: once the keyboard is up, bring the
+    // comments into view just above the box, rather than the photo.
+    body.addEventListener('focusin', (event) => {
+        if (!event.target.closest('.comments__input')) return;
+        setTimeout(() => body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' }), 350);
+    });
 
     function close() {
         if (!dialog.open) return;
@@ -206,7 +249,10 @@ export function createPostSheet({ dialog, onDelete }) {
 
     // However it closes (the button, Escape, the backdrop), put the post's
     // player away so the feed can play again.
-    dialog.addEventListener('close', release);
+    dialog.addEventListener('close', () => {
+        followKeyboard(false);
+        release();
+    });
 
     // A click on the backdrop lands on the dialog element itself, since its
     // children fill the box. Anything inside has a more specific target.

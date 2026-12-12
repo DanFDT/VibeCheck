@@ -398,18 +398,24 @@
 }
 
 /* The rail sticks just under the top bar and scrolls on its own when
-   there are more faces than fit. */
+   there are more faces than fit. It runs down to the bottom of the
+   screen and passes under the tab bar, the same as the posts beside it,
+   so the two are cut off at the same line. Stopping it just above the
+   tab bar by arithmetic never quite matched on a phone, where the
+   browser's toolbars change the screen height while you scroll. The
+   padding at the end lets the last face scroll up clear of the tab bar. */
 .feed-rail {
     flex: none;
     position: sticky;
     top: calc(var(--top-height, 3.5rem) + 0.5rem);
-    max-height: calc(100vh - var(--top-height, 3.5rem) - var(--tab-height) - 1.5rem);
-    max-height: calc(100dvh - var(--top-height, 3.5rem) - var(--tab-height) - 1.5rem);
+    max-height: calc(100vh - var(--top-height, 3.5rem) - 0.5rem);
+    max-height: calc(100lvh - var(--top-height, 3.5rem) - 0.5rem);
     overflow-y: auto;
     scrollbar-width: none;
     overscroll-behavior-y: contain;
 }
 .feed-rail::-webkit-scrollbar { display: none; }
+.feed-rail .posters { padding-bottom: calc(var(--tab-height) + env(safe-area-inset-bottom, 0px) + 0.5rem); }
 
 /* ---- who posted ---- */
 
