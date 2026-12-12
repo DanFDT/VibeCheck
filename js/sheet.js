@@ -26,7 +26,7 @@
 
 import { renderPost, withPhotoSizes } from './feed.js';
 import { loadLikes } from './likes.js';
-import { loadCommentCounts } from './comments.js';
+import { loadCommentCounts, showComments } from './comments.js';
 import { togglePlay, forgetPost, canPlay } from './player.js';
 
 export function createPostSheet({ dialog, onDelete }) {
@@ -110,12 +110,11 @@ export function createPostSheet({ dialog, onDelete }) {
         body.replaceChildren(card);
         body.scrollTop = 0;
 
-        // Opened from a comment notification: show the comments straight
-        // away, once.
+        // Opened from a comment notification: scroll down to the
+        // comments, once.
         if (entry.showComments) {
             entry.showComments = false;
-            const bubble = card.querySelector('.comment-button[aria-expanded="false"]');
-            if (bubble) bubble.click();
+            requestAnimationFrame(() => showComments(card.querySelector('.comments')));
         }
 
         const many = entry.posts.length > 1;

@@ -2,9 +2,10 @@
  * notifications.js
  *
  * Entry point for notifications.html: what happened to you, newest first.
- * Someone liked your post, commented on it, or followed you.
+ * Someone liked your post, commented on it, replied to your comment, or
+ * followed you.
  *
- * The three kinds come from three tables (see listActivity in api.js) and
+ * They come from three tables (see listActivity in api.js) and
  * are merged here into one list of events, sorted by time, then shaped
  * for reading:
  *
@@ -63,13 +64,22 @@ function setState(text) {
 
 /* ---- shaping ---- */
 
-/* The rows from the three tables as one list of plain events. */
-function toEvents({ likes, comments, follows }) {
+/*
+ * The rows as one list of plain events. A reply to your comment on your
+ * own post comes back twice (it is a comment on your post too), so it is
+ * told once, as the reply.
+ */
+function toEvents({ likes, comments, follows, replies = [] }) {
     const events = [];
     for (const row of likes) {
         events.push({ type: 'like', at: Date.parse(row.created_at), userId: row.user_id, who: row.profiles, postId: row.post_id, post: row.posts });
     }
+    const replyIds = new Set(replies.map((row) => row.id));
+    for (const row of replies) {
+        events.push({ type: 'reply', at: Date.parse(row.created_at), userId: row.user_id, who: row.profiles, postId: row.post_id, post: row.posts, text: row.body });
+    }
     for (const row of comments) {
+        if (replyIds.has(row.id)) continue;
         events.push({ type: 'comment', at: Date.parse(row.created_at), userId: row.user_id, who: row.profiles, postId: row.post_id, post: row.posts, text: row.body });
     }
     for (const row of follows) {
@@ -175,8 +185,8 @@ function renderEntry(entry, seen) {
     text.append(...peopleLine(entry.people));
     if (entry.type === 'like') text.append(' liked your post.');
     if (entry.type === 'follow') text.append(' started following you.');
-    if (entry.type === 'comment') {
-        text.append(' commented: ');
+    if (entry.type === 'comment' || entry.type === 'reply') {
+        text.append(entry.type === 'reply' ? ' replied to your comment: ' : ' commented: ');
         const quote = document.createElement('span');
         quote.className = 'note__quote';
         quote.textContent = entry.text;
@@ -202,7 +212,7 @@ function renderEntry(entry, seen) {
         const thumb = document.createElement('button');
         thumb.type = 'button';
         thumb.className = 'note__thumb';
-        thumb.setAttribute('aria-label', entry.type === 'comment' ? 'Open the post and its comments' : 'Open the post');
+        thumb.setAttribute('aria-label', entry.type === 'like' ? 'Open the post' : 'Open the post and its comments');
         const url = firstPhoto(entry.post);
         if (url) {
             const img = document.createElement('img');
@@ -258,7 +268,7 @@ list.addEventListener('click', (event) => {
     if (event.target.closest('a, .follow-button')) return;
     const item = event.target.closest('.note[data-post-id]');
     if (!item) return;
-    openPost(item.dataset.postId, { showComments: item.dataset.kind === 'comment' });
+    openPost(item.dataset.postId, { showComments: item.dataset.kind !== 'like' });
 });
 
 /* ---- loading ---- */
@@ -291,7 +301,7 @@ async function load() {
     const events = toEvents(activity);
     if (events.length === 0) {
         list.replaceChildren();
-        setState('Nothing yet. When people like your posts, comment or follow you, it shows up here.');
+        setState('Nothing yet. When people like your posts, comment, reply to you or follow you, it shows up here.');
         return;
     }
     setState('');

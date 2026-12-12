@@ -23,7 +23,7 @@ import { renderSongCard } from './song-card.js';
 import { icon } from './icons.js';
 import { toast } from './toast.js';
 import { renderLikeButton } from './likes.js';
-import { renderComments, renderCommentCount } from './comments.js';
+import { renderComments, renderCommentCount, renderCommentPreview } from './comments.js';
 import { copyPostLink } from './share.js';
 import { renderFollowButton } from './follows.js';
 import { renderPostMenu } from './post-menu.js';
@@ -419,7 +419,8 @@ export function renderGridCard(post) {
     counts.append(renderCommentCount(post.id), renderLikeButton(post.id, { size: 16 }));
     foot.append(meta, counts);
 
-    body.append(words, foot);
+    // The newest comments, under the caption, when there are any.
+    body.append(words, renderCommentPreview(post.id), foot);
     tile.append(top, media, body);
     return tile;
 }
@@ -502,7 +503,7 @@ export function renderPost(post, { onDelete, onPlayState } = {}) {
     const songBox = renderSongCard(song, post.mood, { card });
     body.appendChild(songBox);
 
-    // --- comments, opened from the bubble ---
+    // --- comments, there as soon as the post opens ---
     body.appendChild(comments.panel);
 
 
@@ -518,6 +519,9 @@ export function renderPost(post, { onDelete, onPlayState } = {}) {
     // who -> photo -> caption and song. The photo is the subject, so it
     // gets the full width of the card with nothing competing beside it.
     card.append(meta, gallery, body);
+    // The box to write a comment, last, which CSS pins to the bottom of
+    // the open post so it is always in reach.
+    card.appendChild(comments.box);
 
     // Hand the card to the scroll-driven player. The embed host lives
     // inside the song box, so there is no separate player element.

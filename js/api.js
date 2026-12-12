@@ -636,6 +636,11 @@ async function setSessionName(name) {
  * comments whose post is yours; "!inner" is what turns the embedded post
  * into a filter instead of an optional extra. Your own likes and comments
  * on your own posts are left out (user_id=neq.<you>).
+ *
+ * Replies to your comments are a fourth read, the same trick one step
+ * over: "parent:parent_id!inner(user_id)" embeds the comment
+ * being answered, and "parent.user_id=eq.<you>" keeps the ones answering
+ * you, on anyone's post.
  */
 const WHO = 'display_name,avatar_url,username';
 
@@ -657,12 +662,12 @@ function activityParams(userId, select, limit) {
 }
 
 export async function listActivity(userId, { limit = 60 } = {}) {
-    const [likes, comments, follows] = await Promise.all([
+    const [likes, comments, follows, replies] = await Promise.all([
         readRows('likes', activityParams(userId,
             `created_at,user_id,post_id,profiles!user_id(${WHO}),posts!inner(user_id,photos)`, limit)),
         // Comments may not exist yet (their SQL not run): no comments then.
         readRows('comments', activityParams(userId,
-            `id,created_at,user_id,post_id,body,profiles!user_id(${WHO}),posts!inner(user_id,photos)`, limit))
+            `id,created_at,user_id,post_id,body,parent_id,profiles!user_id(${WHO}),posts!inner(user_id,photos)`, limit))
             .catch((err) => {
                 if (err.status === 404) return [];
                 throw err;
@@ -673,13 +678,26 @@ export async function listActivity(userId, { limit = 60 } = {}) {
             order: 'created_at.desc',
             limit: String(limit),
         }),
+        readRows('comments', replyParams(userId,
+            `id,created_at,user_id,post_id,body,profiles!user_id(${WHO}),posts(user_id,photos),parent:parent_id!inner(user_id)`, limit))
+            .catch(() => []),
     ]);
-    return { likes, comments, follows };
+    return { likes, comments, follows, replies };
+}
+
+function replyParams(userId, select, limit) {
+    return {
+        select,
+        'parent.user_id': `eq.${userId}`,
+        user_id: `neq.${userId}`,
+        order: 'created_at.desc',
+        limit: String(limit),
+    };
 }
 
 /*
  * Just the time of the newest thing that happened to you, for the dot on
- * the bell: the same three reads, one row each, created_at only.
+ * the bell: the same four reads, one row each, created_at only.
  */
 export async function latestActivityTime(userId) {
     const one = (table, params) => readRows(table, params).catch(() => []);
@@ -687,6 +705,7 @@ export async function latestActivityTime(userId) {
         one('likes', activityParams(userId, 'created_at,posts!inner(user_id)', 1)),
         one('comments', activityParams(userId, 'created_at,posts!inner(user_id)', 1)),
         one('follows', { select: 'created_at', followee_id: `eq.${userId}`, order: 'created_at.desc', limit: '1' }),
+        one('comments', replyParams(userId, 'created_at,parent:parent_id!inner(user_id)', 1)),
     ]);
     const times = results.flat().map((row) => row.created_at);
     return times.sort().pop() || null;
@@ -698,7 +717,8 @@ export async function latestActivityTime(userId) {
 /* ------------------------------------------------------------------ */
 
 // Each comment comes with its author's name and picture, in one request.
-const COMMENT_FIELDS = 'id,post_id,user_id,body,created_at,profiles!user_id(display_name,avatar_url,username)';
+// parent_id is set on a reply: the id of the comment it answers.
+const COMMENT_FIELDS = 'id,post_id,user_id,parent_id,body,created_at,profiles!user_id(display_name,avatar_url,username)';
 export const COMMENT_MAX = 300;
 
 /* Every comment on one post, oldest first, the way a conversation reads. */
@@ -715,15 +735,17 @@ export async function listComments(postId) {
 }
 
 /*
- * How many comments each of these posts has: one request for a screen of
- * posts, returning only post ids, which comments.js counts. 404 while the
- * comments table does not exist yet.
+ * The comments on a screen of posts, newest first, in one request:
+ * comments.js counts them per post and keeps the newest two of each as
+ * the preview under a feed card. 404 while the comments table does not
+ * exist yet.
  */
-export async function listCommentPostIds(postIds) {
+export async function listCommentPreviews(postIds) {
     if (postIds.length === 0) return [];
     const query = new URLSearchParams({
-        select: 'post_id',
+        select: 'id,post_id,body,created_at,profiles!user_id(display_name)',
         post_id: `in.(${postIds.join(',')})`,
+        order: 'created_at.desc',
         limit: '5000',
     });
     const response = await fetch(`${SUPABASE_URL}/rest/v1/comments?${query}`, { headers: baseHeaders() });
@@ -731,13 +753,18 @@ export async function listCommentPostIds(postIds) {
     return response.json();
 }
 
-/* Add a comment; returns it with its author, ready to show. */
-export async function addComment(postId, body) {
+/*
+ * Add a comment, or with parentId a reply to one; returns it with its
+ * author, ready to show.
+ */
+export async function addComment(postId, body, parentId = null) {
     const query = new URLSearchParams({ select: COMMENT_FIELDS });
+    const row = { post_id: postId, body };
+    if (parentId) row.parent_id = parentId;
     const response = await authedFetch(`/rest/v1/comments?${query}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Prefer: 'return=representation' },
-        body: JSON.stringify({ post_id: postId, body }),
+        body: JSON.stringify(row),
     });
     if (!response.ok) throw await readError(response);
     const rows = await response.json();

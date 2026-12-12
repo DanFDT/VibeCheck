@@ -430,6 +430,15 @@ create policy "you can delete your comments and comments on your posts"
         or auth.uid() = (select p.user_id from public.posts p where p.id = post_id)
     );
 
+-- Replies. A reply is a comment with a parent: the comment it answers.
+-- Threads are one level deep, the way most apps show them: replying to
+-- a reply joins the same thread (the app points parent_id at the top
+-- comment). Deleting a comment takes its replies with it.
+alter table public.comments
+    add column if not exists parent_id uuid references public.comments (id) on delete cascade;
+
+create index if not exists comments_parent_idx on public.comments (parent_id);
+
 -- Editing a profile: a display name has to say something, and not too
 -- much. "not valid" checks new and changed rows only, so an older name
 -- that breaks the rule does not stop this script.

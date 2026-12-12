@@ -210,15 +210,84 @@
     color: var(--muted);
     font-size: 0.75rem;
 }
-.comment__delete {
+/* Reply and Delete: quiet words in the time row. */
+.comment__action {
     padding: 0;
     border: 0;
     background: none;
     color: inherit;
     font: inherit;
+    font-weight: 600;
     cursor: pointer;
 }
+.comment__action:hover { color: var(--ink); }
 .comment__delete:hover { color: var(--mood-tense); }
+.comment__action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+/* The person who posted the photo, marked wherever they answer. */
+.comment__author {
+    display: inline-block;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.5;
+    vertical-align: 0.05em;
+}
+
+/* Replies sit under the comment they answer, indented by the face. */
+.comments__replies {
+    list-style: none;
+    margin: 0.6rem 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+.comment--reply .avatar--tiny {
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 0.6rem;
+}
+
+/* The box, always at the bottom of an open post. */
+.comments__dock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    margin-top: 0.75rem;
+}
+.post-sheet .comments__dock {
+    position: sticky;
+    bottom: calc(-1.25rem - env(safe-area-inset-bottom, 0px));
+    z-index: 2;
+    margin-inline: -1rem;
+    padding: 0.6rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+    background: var(--bg);
+    border-top: 1px solid var(--surface-2);
+}
+.comments__replying {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-inline: 0.9rem;
+    color: var(--muted);
+    font-size: 0.75rem;
+}
+.comments__cancel {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+.comments__cancel:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* The box: one rounded field with the send arrow inside its end. */
 .comments__form {
@@ -261,7 +330,38 @@
     cursor: pointer;
 }
 .comments__send:disabled { background: var(--surface-2); color: var(--faint); cursor: default; }
-.comments__signin { align-self: flex-start; }
+.comments__signin {
+    min-height: 2.6rem;
+    padding: 0 0.9rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--muted);
+    font: inherit;
+    font-size: var(--step-small);
+    text-align: left;
+    cursor: pointer;
+}
+.comments__signin:hover { color: var(--ink); }
+.comments__signin:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* On a feed card: the newest comments under the caption, a line each. */
+.tile__comments {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+.tile__comment,
+.tile__more {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.tile__more { color: var(--muted); }
 
 /* On a feed card the heart sits at the end of the name row, above the
    card-wide open button so a tap is a like, not an open. */
@@ -975,7 +1075,8 @@ body:has(.post-sheet[open]) { overflow: hidden; }
 
 /*
  * One post fits on the screen: the photo takes whatever height is left
- * after the bar, the name, the caption and the song, about 19rem. A photo
+ * after the bar, the name, the caption, the song and the comment box,
+ * about 22rem. A photo
  * shaped to fit is unchanged; a taller one is shown whole with bars at
  * the sides rather than cropped or scrolled.
  */
@@ -984,8 +1085,8 @@ body:has(.post-sheet[open]) { overflow: hidden; }
     /* Full width even when the height is capped; otherwise the frame
        keeps the photo's shape, narrows, and sits off to the left. */
     width: 100%;
-    max-height: calc(94vh - 19rem);
-    max-height: calc(94dvh - 19rem);
+    max-height: calc(94vh - 22rem);
+    max-height: calc(94dvh - 22rem);
     border-radius: 14px;
     background: var(--surface-2);
 }
