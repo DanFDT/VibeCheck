@@ -24,6 +24,14 @@ export function profileUrl(userId) {
     return `profile.html?${new URLSearchParams({ id: userId })}`;
 }
 
+/*
+ * The rail is redrawn every time the feed loads another page, and each
+ * page can add people further down. Rebuilding it from scratch every
+ * time made it blink, and the new faces just popped in. So the faces
+ * already there are kept as they are (keyed by person and their latest
+ * post), and only new ones are added, fading and sliding in one after
+ * another.
+ */
 export function renderPosters(list, posts) {
     if (!list) return;
 
@@ -32,14 +40,42 @@ export function renderPosters(list, posts) {
         if (!latestByUser.has(post.user_id)) latestByUser.set(post.user_id, post);
     }
 
-    const now = Date.now();
-    const items = [...latestByUser.values()]
-        .slice(0, MAX_POSTERS)
-        .map((post) => renderPoster(post, now));
+    const shown = new Map();
+    for (const item of list.children) shown.set(item.dataset.key, item);
 
-    list.replaceChildren(...items);
+    const now = Date.now();
+    const added = [];
+    const items = [...latestByUser.values()].slice(0, MAX_POSTERS).map((post) => {
+        const key = `${post.user_id}|${post.id}`;
+        if (shown.has(key)) return shown.get(key);
+        const item = renderPoster(post, now);
+        item.dataset.key = key;
+        added.push(item);
+        return item;
+    });
+
+    // Usually the new faces simply go on the end: add just those, so the
+    // ones already on screen are not touched at all. Anything else (a new
+    // post moved someone to the top) rebuilds the order.
+    const current = [...list.children];
+    const sameStart = current.length <= items.length && current.every((item, i) => item === items[i]);
+    if (sameStart) list.append(...items.slice(current.length));
+    else list.replaceChildren(...items);
+
     const section = list.closest('[data-posters-section]') || list;
+    const appearing = section.hidden && items.length > 0;
     section.hidden = items.length === 0;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) return;
+    if (appearing) {
+        section.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
+    }
+    added.forEach((item, i) => {
+        item.animate(
+            [{ opacity: 0, transform: 'translateY(8px) scale(0.92)' }, { opacity: 1, transform: 'none' }],
+            { duration: 320, delay: i * 45, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)', fill: 'backwards' }
+        );
+    });
 }
 
 function renderPoster(post, now) {
