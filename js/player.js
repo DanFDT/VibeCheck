@@ -49,11 +49,12 @@ const entries = new Map();   // card element -> entry
  * the player forgetting what it was told. Applied to each embed as it
  * starts, since a controller that did not exist yet could not be set.
  *
- * 60%, not full: songs start on their own as you scroll, and a feed that
+ * 30%, not full: songs start on their own as you scroll, and a feed that
  * blasts at full volume is the fastest way to get muted. There is no
- * slider on purpose; mute is the only control.
+ * slider on purpose; mute is the only control. A phone has its own volume
+ * buttons, but on a computer this is the level you get.
  */
-let volume = 0.6;
+let volume = 0.3;
 
 let muted = false;
 try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (err) { /* storage blocked */ }
