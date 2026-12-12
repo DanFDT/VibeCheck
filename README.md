@@ -12,16 +12,26 @@ Final project for 웹프로그래밍 (Web Programming).
 The Render free plan sleeps after 15 minutes without visitors, so the first load
 can take up to a minute.
 
-## Test account
+## See it in action
 
-| | |
+Browse photos with music, or create a post from your own photo.
+
+| Browse the feed | Create a post |
 |---|---|
-| Email | `test@vibecheck.test` |
-| Password | `admin123` |
+| <img src="docs/images/09-feed-scroll.gif" alt="Scrolling through photo posts with music" width="260"> | <img src="docs/images/11-new-post.gif" alt="Creating a post from a photo" width="260"> |
+| Scroll to explore photos and their songs. | Upload a photo, check its mood, choose a song, and add a caption. |
 
-The account comes with 6 posts spread over the last two weeks, and it follows
-everyone. (Supabase needs passwords of at least 6 characters, so the password is
-`admin123` rather than `admin`.)
+| Comments and replies | Light and dark mode |
+|---|---|
+| <img src="docs/images/10-comment-reply.gif" alt="Opening comments and replying to a post" width="260"> | <img src="docs/images/12-light-dark.gif" alt="Switching between light and dark mode" width="260"> |
+| Open a post to join the conversation. | Change the appearance from the account menu. |
+
+## More screens
+
+| Profile | Find people | Notifications |
+|---|---|---|
+| <img src="docs/images/03-profile.png" alt="Profile with a monthly photo calendar and mood summary" width="220"> | <img src="docs/images/05-search.png" alt="Searching for people by name or username" width="220"> | <img src="docs/images/04-notifications.png" alt="Notifications showing recent activity" width="220"> |
+| Revisit posts by date and see your moods. | Search for people and follow them. | See likes, comments, replies, and new followers. |
 
 ## Features
 
@@ -58,7 +68,7 @@ The Express server:
 
 ```
 server.js          Express server
-seed.js            starter data (test account, posts, follows)
+seed.js            optional starter data
 seed/              photos and posts.json for the starter data
 index.html         feed
 compose.html       new post
@@ -78,16 +88,6 @@ npm start
 ```
 
 Then open http://localhost:3000.
-
-To load the starter data, set these before starting (on Render they go under
-Environment):
-
-```
-TEST_EMAIL=test@vibecheck.test
-TEST_PASSWORD=admin123
-```
-
-If the test account already has posts, the seed does nothing.
 
 ## Database
 
