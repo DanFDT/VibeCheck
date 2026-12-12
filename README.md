@@ -95,11 +95,3 @@ If the test account already has posts, the seed does nothing.
 `comments`), the storage bucket for photos, and the Row Level Security rules.
 Anyone can read posts; only the author can add or delete their own. Run it in the
 Supabase SQL editor; it is safe to run again.
-
-## AI use
-
-I planned the app and implemented most of its features myself first, then used
-AI to help test the code, investigate bugs, and refine the design and behavior.
-I wrote the Node.js and Express server files in week 4 and used AI to review
-and improve them afterward. The final stage focused on checks and fixes,
-followed by deploying the completed app to Render.
