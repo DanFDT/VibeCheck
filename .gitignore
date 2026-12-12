@@ -14,3 +14,7 @@ DEVLOG.md
 _local/
 scratch/
 *.log
+
+# Node
+node_modules/
+.env

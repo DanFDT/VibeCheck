@@ -1,0 +1,18 @@
+{
+  "name": "vibecheck",
+  "version": "1.0.0",
+  "description": "A small social feed where every post is a photo, a song and a caption.",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node seed.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

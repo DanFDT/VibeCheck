@@ -40,6 +40,15 @@ const SOURCES = [
         headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}` },
     },
 ];
+
+// On our own Express server (Render), its /api/songs/search route asks
+// Apple from the server, which always works, so it goes first. Not on
+// GitHub Pages or a plain local file server, where that route is missing.
+const onOwnServer = location.protocol.startsWith('http')
+    && !location.hostname.endsWith('github.io')
+    && location.port !== '8000';
+if (onOwnServer) SOURCES.unshift({ url: (params) => `/api/songs/search?${params}` });
+
 let firstSource = 0;
 
 async function askApple(term, limit, signal) {
